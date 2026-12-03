@@ -16,13 +16,14 @@ Ajoute l'URL de ce dépôt comme source dans Morphe Manager : `https://github.co
 ## 🩹 Liste des patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v1.0.0](https://github.com/Axandel/amazon-amoled-patches/releases/tag/v1.0.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**3 patches** across **3 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.1.0](https://github.com/Axandel/amazon-amoled-patches/releases/tag/v1.1.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**4 patches** across **4 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
 | 1 | [**Amazon Business**](PATCHES.md#amazon-business-comamazonmshopandroidbusinessshopping) | 1 | — | [`com.amazon.mShop.android.business.shopping`](https://play.google.com/store/apps/details?id=com.amazon.mShop.android.business.shopping) |
 | 2 | [**Amazon India**](PATCHES.md#amazon-india-inamazonmshopandroidshopping) | 1 | `32.19.0.300` | [`in.amazon.mShop.android.shopping`](https://play.google.com/store/apps/details?id=in.amazon.mShop.android.shopping) |
 | 3 | [**Amazon Shopping**](PATCHES.md#amazon-shopping-comamazonmshopandroidshopping) | 1 | `32.19.0.100` | [`com.amazon.mShop.android.shopping`](https://play.google.com/store/apps/details?id=com.amazon.mShop.android.shopping) |
+| 4 | [**Discord**](PATCHES.md#discord-comdiscord) | 1 | `351.11 - Stable` | [`com.discord`](https://play.google.com/store/apps/details?id=com.discord) |
 <!-- PATCHES_END -->
 
 ## 🛒 Amazon Shopping : thème AMOLED
