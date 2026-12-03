@@ -1,3 +1,9 @@
+## [1.1.3](https://github.com/Axandel/axandel-patches/compare/v1.1.2...v1.1.3) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Amazon theme no longer leaves white areas or inverted images ([78df846](https://github.com/Axandel/axandel-patches/commit/78df846b43254a84a91c026f1a7fcc1b4bb3073a))
+
 ## [1.1.2](https://github.com/Axandel/axandel-patches/compare/v1.1.1...v1.1.2) (2026-12-03)
 
 ### 🐛 Bug Fixes
