@@ -1,3 +1,9 @@
+## [1.1.5](https://github.com/Axandel/axandel-patches/compare/v1.1.4...v1.1.5) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Amazon native screens no longer invert photos or misjudge backgrounds ([f29502d](https://github.com/Axandel/axandel-patches/commit/f29502d6ea9673bfb3f6f0e13262bf4feb33edeb))
+
 ## [1.1.4](https://github.com/Axandel/axandel-patches/compare/v1.1.3...v1.1.4) (2026-12-03)
 
 ### 🐛 Bug Fixes
