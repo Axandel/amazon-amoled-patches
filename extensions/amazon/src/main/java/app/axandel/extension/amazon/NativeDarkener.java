@@ -51,6 +51,9 @@ final class NativeDarkener {
     /** Cache of background analysis results, per drawable constant state. */
     private static final Map<Object, int[]> backgroundCache = new WeakHashMap<>();
 
+    /** Drawables (per constant state) that ignore color filters, so cannot be darkened that way. */
+    private static final Map<Object, Boolean> ignoresColorFilter = new WeakHashMap<>();
+
     /** getFillColor/setFillColor pair per drawable class, or an empty array if it has none. */
     private static final Map<Class<?>, Method[]> fillColorMethods = new HashMap<>();
 
@@ -348,10 +351,17 @@ final class NativeDarkener {
         int average = analysis[0];
         boolean flat = analysis[1] != 0;
         if (average == NO_COLOR) return NO_COLOR;
-        if (flat && Colors.darkSurface(average) != average && Colors.luminance(average) > 0.3) {
+        if (flat && Colors.darkSurface(average) != average && Colors.luminance(average) > 0.3
+                && !ignoresColorFilter.containsKey(key)) {
             drawable.mutate();
             drawable.setColorFilter(LIGHTEN_ICON);
-            return Color.BLACK;
+            if (drawable.getColorFilter() == LIGHTEN_ICON) return Color.BLACK;
+            // Some custom drawables (React Native views, for instance) ignore color filters:
+            // check what it draws now instead of assuming it went dark. Otherwise the text on
+            // top would be lightened over a surface that is still white.
+            int after = analyzeBackground(drawable)[0];
+            if (after == NO_COLOR || Colors.isDark(after)) return Color.BLACK;
+            ignoresColorFilter.put(key, Boolean.TRUE);
         }
         return Color.alpha(average) > 200 ? average : NO_COLOR;
     }
@@ -459,16 +469,20 @@ final class NativeDarkener {
     }
 
     private static void lightenIcon(ImageView image, int background, float density) {
-        if (!Colors.isDark(background)) return;
         Drawable drawable = image.getDrawable();
         if (drawable == null) return;
-        // Android's darkening inverts light bitmaps (white product photos) and would invert our
-        // lightened icons back to dark: images are handled here instead.
-        if (Build.VERSION.SDK_INT >= 29 && image.isForceDarkAllowed()) image.setForceDarkAllowed(false);
         int maxSize = (int) (72 * density);
         int width = image.getWidth();
         int height = image.getHeight();
-        if (width == 0 || height == 0 || width > maxSize || height > maxSize) return;
+        boolean photo = width > maxSize || height > maxSize;
+        // Android's darkening inverts light bitmaps (white product photos) and would invert our
+        // lightened icons back to dark. Photos are never handed to it, whatever the surface
+        // around them; icons only once they sit on a dark surface (then handled below).
+        boolean dark = Colors.isDark(background);
+        if (Build.VERSION.SDK_INT >= 29 && (photo || dark) && image.isForceDarkAllowed()) {
+            image.setForceDarkAllowed(false);
+        }
+        if (!dark || width == 0 || height == 0 || photo) return;
 
         ColorStateList tint = image.getImageTintList();
         if (tint != null) {
