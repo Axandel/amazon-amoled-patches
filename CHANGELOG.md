@@ -1,3 +1,9 @@
+## [1.1.4](https://github.com/Axandel/axandel-patches/compare/v1.1.3...v1.1.4) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Amazon theme restores photos in web components and animated cards ([adb70a5](https://github.com/Axandel/axandel-patches/commit/adb70a5dc264ae3d012ad353f3f2766efe474e2e))
+
 ## [1.1.3](https://github.com/Axandel/axandel-patches/compare/v1.1.2...v1.1.3) (2026-12-03)
 
 ### 🐛 Bug Fixes

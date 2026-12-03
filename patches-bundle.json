@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-03T13:40:00",
-  "description": "## [1.1.3](https://github.com/Axandel/axandel-patches/compare/v1.1.2...v1.1.3) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* Amazon theme no longer leaves white areas or inverted images ([78df846](https://github.com/Axandel/axandel-patches/commit/78df846b43254a84a91c026f1a7fcc1b4bb3073a))",
-  "download_url": "https://github.com/Axandel/axandel-patches/releases/download/v1.1.3/patches-1.1.3.mpp",
+  "created_at": "2026-12-03T14:06:54",
+  "description": "## [1.1.4](https://github.com/Axandel/axandel-patches/compare/v1.1.3...v1.1.4) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* Amazon theme restores photos in web components and animated cards ([adb70a5](https://github.com/Axandel/axandel-patches/commit/adb70a5dc264ae3d012ad353f3f2766efe474e2e))",
+  "download_url": "https://github.com/Axandel/axandel-patches/releases/download/v1.1.4/patches-1.1.4.mpp",
   "signature_download_url": "",
-  "version": "1.1.3"
+  "version": "1.1.4"
 }
