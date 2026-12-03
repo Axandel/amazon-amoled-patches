@@ -14,8 +14,8 @@ group = "app.amazonamoled"
 
 patches {
     about {
-        name = "Amazon AMOLED Patches"
-        description = "A working AMOLED (pure black) dark theme for Amazon Shopping"
+        name = "Axandel Patches"
+        description = "AMOLED dark theme for Amazon Shopping, paused GIFs in Discord's GIF picker"
         source = "git@github.com:Axandel/amazon-amoled-patches.git"
         author = "Axandel"
         contact = "na"

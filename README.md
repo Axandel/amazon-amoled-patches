@@ -1,8 +1,9 @@
-# 🌑 Amazon AMOLED Patches
+# 🧩 Axandel Patches
 
-Un thème sombre **AMOLED (noir pur)** qui fonctionne vraiment pour l'application **Amazon Shopping**, à appliquer avec [Morphe](https://morphe.software).
+Patches [Morphe](https://morphe.software) pour deux applications :
 
-Compatible avec Amazon Shopping (`com.amazon.mShop.android.shopping`), Amazon India et Amazon Business (expérimental).
+- **Amazon Shopping** : un thème sombre **AMOLED (noir pur)** qui fonctionne vraiment (aussi Amazon India et Amazon Business, expérimental) ;
+- **Discord** : les GIFs du sélecteur ne se lancent plus tous en même temps, pour un défilement plus fluide et moins de batterie consommée. Compatible avec les patches Venus.
 
 ### Ajouter ces patches à Morphe
 
@@ -24,7 +25,9 @@ Ajoute l'URL de ce dépôt comme source dans Morphe Manager : `https://github.co
 | 3 | [**Amazon Shopping**](PATCHES.md#amazon-shopping-comamazonmshopandroidshopping) | 1 | `32.19.0.100` | [`com.amazon.mShop.android.shopping`](https://play.google.com/store/apps/details?id=com.amazon.mShop.android.shopping) |
 <!-- PATCHES_END -->
 
-## ⚙️ Options du patch
+## 🛒 Amazon Shopping : thème AMOLED
+
+### ⚙️ Options du patch
 
 | Option | Valeurs | Par défaut |
 |---|---|---|
@@ -35,7 +38,7 @@ Ajoute l'URL de ce dépôt comme source dans Morphe Manager : `https://github.co
 
 > ⚠️ N'active pas en même temps le patch **Dark mode** d'une autre source (celui de Doom, par exemple) : les deux se marcheraient dessus.
 
-## 🔍 Pourquoi les autres patches « Dark mode » ne marchent pas bien
+### 🔍 Pourquoi les autres patches « Dark mode » ne marchent pas bien
 
 L'app Amazon est surtout une coquille native autour de **WebViews** : fiches produit, résultats de recherche, panier et compte sont des pages web.
 
@@ -46,7 +49,7 @@ Les patches existants comptent principalement sur le *Force Dark* d'Android (`an
 - le *Force Dark* d'Android inverse aussi les images claires, ce qui peut faire apparaître les photos produits sur fond blanc en négatif ;
 - le CSS n'est injecté qu'à la fin du chargement de la page, d'où des flashs blancs.
 
-## 🧠 Comment ce patch fonctionne
+### 🧠 Comment ce patch fonctionne
 
 **Pages web** (le cœur de l'app)
 
@@ -74,6 +77,30 @@ Les patches existants comptent principalement sur le *Force Dark* d'Android (`an
 - `onAttachedToWindow()` de toutes les sous-classes de `WebView`.
 
 Toutes les injections ont lieu en tout début de méthode et ne lisent que des registres de paramètres. Elles ne peuvent donc pas écraser une variable de l'app. Le code de l'extension ne lève jamais d'exception vers l'app.
+
+## 💬 Discord : GIFs en pause dans le sélecteur
+
+Le patch **Pause GIFs in the GIF picker** fige les GIFs affichés en grille : résultats de recherche, catégories et favoris du sélecteur de GIFs. Ils ne s'animent plus tous en même temps. Pour voir un GIF bouger, fais un **appui long** dessus : l'aperçu qui s'ouvre est animé. Un simple toucher envoie le GIF, comme d'habitude.
+
+| Option | Valeurs | Par défaut |
+|---|---|---|
+| **Animate the long-press preview** | Activé : un GIF affiché seul (l'aperçu de l'appui long) reste animé · Désactivé : tous les GIFs restent figés | Activé |
+
+Version visée : **Discord 351.11 - Stable** (fichier APKM d'APKMirror), la même que les patches Venus.
+
+### 🧠 Comment il fonctionne
+
+- Les vignettes du sélecteur sont dessinées par la vue native d'images de Discord (`FastImage`), qui sait déjà mettre une animation en pause. Le code JavaScript du sélecteur ne s'en sert simplement pas.
+- Le patch s'accroche à deux méthodes natives de `FastImageViewManager` : `setSource`, pour savoir quel média la vue affiche, et `onAfterUpdateTransaction`, appelée après chaque mise à jour des propriétés. Une image entourée d'autres images du même type (une grille) est mise en pause et garde sa première image affichée. Une image seule n'est pas touchée.
+- Les ressources de Discord (emoji, stickers, avatars, badges, icônes de serveur) ne sont jamais concernées : Discord a déjà ses propres réglages pour leur animation.
+- **Compatible avec Venus :** le patch ne modifie pas le bundle JavaScript de Discord (que Venus vérifie avant de s'appliquer) et ne touche à aucune classe utilisée par Venus.
+- **Pas d'interrupteur dans les réglages de Discord :** ces écrans sont en JavaScript. Pour ajouter un interrupteur, il faudrait injecter du code dans le bundle, comme le fait Venus, ce qui empêcherait Venus de s'appliquer. Le réglage se fait donc dans Morphe, au moment du patch.
+
+### ⚠️ Limites
+
+- **Non testé sur un appareil réel** pour l'instant. Les deux méthodes visées ont été vérifiées dans l'APK 351.11, et l'extension compile contre l'API Android.
+- **Effet de bord :** les GIFs des autres grilles de médias (par exemple l'onglet Médias d'un salon) sont figés aussi. Un GIF ouvert seul s'anime normalement.
+- Pour diagnostiquer un problème, filtre logcat sur le tag `GifGridPause`.
 
 ## 🚀 Mise en route (première fois)
 
@@ -107,13 +134,13 @@ Pour publier une nouvelle version plus tard : fais un commit dont le message com
 
 Il faut un JDK 21 et un jeton GitHub (*classic*, droit `read:packages`) dans `~/.gradle/gradle.properties` (`gpr.user=<pseudo>` et `gpr.key=<jeton>`), car le plugin Gradle de Morphe est hébergé sur GitHub Packages. Le fichier produit est `patches/build/libs/patches-*.mpp`, à utiliser par exemple avec [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop).
 
-## 🛠️ Modifier le thème
+## 🛠️ Modifier le thème Amazon
 
 - Le script des pages web est lisible dans `extensions/extension/src/main/js/amoled-dark.js`. Après une modification, régénère la version embarquée avec `python3 scripts/embed_js.py`.
 - La liste `KEEP` du script contient les éléments qui gardent leurs couleurs d'origine (classes CSS d'Amazon). Ajoute-y un sélecteur si un élément coloré ressort mal.
 - Les écrans natifs sont gérés dans `NativeDarkener.java`, les règles de couleur dans `Colors.java`.
 
-## ⚠️ Limites connues
+## ⚠️ Limites connues du thème Amazon
 
 - **Non testé sur un appareil réel** pour l'instant. Le script web a été testé dans Chrome (même moteur que WebView), l'extension compile contre l'API Android 34 et les accroches suivent l'API de Morphe Patcher 2.5.
 - Les écrans en **Jetpack Compose** et les **boîtes de dialogue** sont assombris par Android : ils seront gris très foncé plutôt que noir pur.
@@ -124,4 +151,4 @@ Il faut un JDK 21 et un jeton GitHub (*classic*, droit `read:packages`) dans `~/
 
 ## 📜 Licence
 
-Projet basé sur le [template de patches Morphe](https://github.com/MorpheApp/morphe-patches-template), sous licence [GNU General Public License v3.0](LICENSE). Ce projet n'est affilié ni à Amazon ni au projet Morphe.
+Projet basé sur le [template de patches Morphe](https://github.com/MorpheApp/morphe-patches-template), sous licence [GNU General Public License v3.0](LICENSE). Ce projet n'est affilié ni à Amazon, ni à Discord, ni au projet Morphe.
