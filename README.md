@@ -7,16 +7,16 @@ Patches [Morphe](https://morphe.software) pour deux applications :
 
 ### Ajouter ces patches à Morphe
 
-Ajoute l'URL de ce dépôt comme source dans Morphe Manager : `https://github.com/Axandel/amazon-amoled-patches`
+Ajoute l'URL de ce dépôt comme source dans Morphe Manager : `https://github.com/Axandel/axandel-patches`
 
-<a href="https://morphe.software/add-source?github=Axandel/amazon-amoled-patches">
+<a href="https://morphe.software/add-source?github=Axandel/axandel-patches">
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 
 ## 🩹 Liste des patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v1.1.0](https://github.com/Axandel/amazon-amoled-patches/releases/tag/v1.1.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**4 patches** across **4 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.1.0](https://github.com/Axandel/axandel-patches/releases/tag/v1.1.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**4 patches** across **4 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
@@ -101,31 +101,36 @@ Version visée : **Discord 351.11 - Stable** (fichier APKM d'APKMirror), la mêm
 
 - **Non testé sur un appareil réel** pour l'instant. Les deux méthodes visées ont été vérifiées dans l'APK 351.11, et l'extension compile contre l'API Android.
 - **Effet de bord :** les GIFs des autres grilles de médias (par exemple l'onglet Médias d'un salon) sont figés aussi. Un GIF ouvert seul s'anime normalement.
-- Pour diagnostiquer un problème, filtre logcat sur le tag `GifGridPause`.
+- Pour diagnostiquer un problème, filtre logcat sur le tag `GifGridPause`. Le code est dans `extensions/discord/…/GifGridPause.java`.
 
-## 🚀 Mise en route (première fois)
+## 📁 Structure du dépôt
 
-Tu as besoin d'un compte GitHub. La compilation se fait gratuitement sur GitHub Actions : tu n'as rien à installer.
+Les patches Amazon et Discord sont séparés, jusque dans leurs extensions (un fichier `.mpe` chacun) :
 
-1. Crée un dépôt **public** vide nommé `amazon-amoled-patches` sur GitHub.
-2. Dans le dossier de ce projet, remplace les `Axandel` par ton nom d'utilisateur GitHub :
-   ```bash
-   python3 scripts/set_owner.py <ton-pseudo-github>
-   ```
-3. Dans le dépôt GitHub, va dans **Settings → Actions → General → Workflow permissions**, coche **Read and write permissions** et **Allow GitHub Actions to create and approve pull requests**.
-4. Envoie le code, sur `main` **et** `dev` (la configuration de release attend les deux branches) :
-   ```bash
-   git init -b main
-   git add .
-   git commit -m "feat: AMOLED dark theme for Amazon Shopping"
-   git remote add origin https://github.com/<ton-pseudo-github>/amazon-amoled-patches.git
-   git push -u origin main
-   git push origin main:dev
-   ```
-5. Attends que le workflow **Release** (onglet *Actions*) se termine : il publie une release `v1.0.0` avec le fichier `patches-1.0.0.mpp`.
-6. Dans **Morphe Manager**, ajoute la source `https://github.com/<ton-pseudo-github>/amazon-amoled-patches`, choisis Amazon Shopping, coche **AMOLED dark theme** (décoche le *Dark mode* des autres sources), règle les options et lance le patch.
+```
+patches/src/main/kotlin/app/axandel/patches/
+├── amazon/                 Thème AMOLED d'Amazon Shopping
+│   ├── AmoledThemePatch.kt     le patch et ses options
+│   ├── AmazonResources.kt      manifeste et android:forceDarkAllowed
+│   └── AmazonCompatibility.kt  apps et versions visées
+├── discord/                GIFs en pause dans le sélecteur de Discord
+│   ├── PauseGifPickerPatch.kt  le patch et son option
+│   └── DiscordCompatibility.kt app et version visées
+└── shared/                 Petits outils de bytecode communs aux deux
+    └── BytecodeHelpers.kt
 
-Pour publier une nouvelle version plus tard : fais un commit dont le message commence par `fix:` ou `feat:` sur `main`, et le workflow publie la release tout seul.
+extensions/
+├── amazon/                 Code ajouté à Amazon (extensions/amazon.mpe)
+│   └── src/main/
+│       ├── java/app/axandel/extension/amazon/  AmoledTheme, WebDarkener, NativeDarkener, Colors, WebAssets
+│       └── js/amoled-dark.js                   script des pages web (source lisible)
+└── discord/                Code ajouté à Discord (extensions/discord.mpe)
+    └── src/main/java/app/axandel/extension/discord/  GifGridPause
+```
+
+## 🚀 Publier une nouvelle version
+
+Le dépôt publie tout seul : chaque commit sur `main` dont le message commence par `feat:` (nouvelle fonction) ou `fix:` (correction) déclenche le workflow **Release** (onglet *Actions*). Il compile les patches, publie une release avec le fichier `patches-x.y.z.mpp` et met à jour la liste des patches de ce README. Morphe Manager propose ensuite la mise à jour.
 
 ### Compiler en local (optionnel)
 
@@ -137,9 +142,9 @@ Il faut un JDK 21 et un jeton GitHub (*classic*, droit `read:packages`) dans `~/
 
 ## 🛠️ Modifier le thème Amazon
 
-- Le script des pages web est lisible dans `extensions/extension/src/main/js/amoled-dark.js`. Après une modification, régénère la version embarquée avec `python3 scripts/embed_js.py`.
+- Le script des pages web est lisible dans `extensions/amazon/src/main/js/amoled-dark.js`. Après une modification, régénère la version embarquée avec `python3 scripts/embed_js.py`.
 - La liste `KEEP` du script contient les éléments qui gardent leurs couleurs d'origine (classes CSS d'Amazon). Ajoute-y un sélecteur si un élément coloré ressort mal.
-- Les écrans natifs sont gérés dans `NativeDarkener.java`, les règles de couleur dans `Colors.java`.
+- Les écrans natifs sont gérés dans `extensions/amazon/…/NativeDarkener.java`, les règles de couleur dans `Colors.java`.
 
 ## ⚠️ Limites connues du thème Amazon
 
