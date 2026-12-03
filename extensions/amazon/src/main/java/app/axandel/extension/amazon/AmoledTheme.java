@@ -35,16 +35,6 @@ public final class AmoledTheme {
         return "on";
     }
 
-    /** Brightness of photos and videos in web pages, in percent (30 to 100). */
-    public static int configuredPhotoBrightness() {
-        return 85;
-    }
-
-    /** true: exact-color SVG inversion in web pages, false: cheaper CSS inversion. */
-    public static boolean configuredPreciseWebColors() {
-        return true;
-    }
-
     /** Repaint the native (non-web) screens in pure black. */
     public static boolean configuredNativeScreens() {
         return true;

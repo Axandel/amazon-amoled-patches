@@ -33,8 +33,6 @@ Ajoute l'URL de ce dépôt comme source dans Morphe Manager : `https://github.co
 | Option | Valeurs | Par défaut |
 |---|---|---|
 | **When to use the dark theme** | `Always on` (toujours sombre, même si le téléphone est en mode clair) · `Follow the system theme` (suit le thème d'Android) | Always on |
-| **Brightness of product photos** | 100 % · 85 % · 70 % · 55 % (ou toute valeur entre 30 et 100). Les photos produits ont un fond blanc : les atténuer fatigue moins les yeux la nuit. | 85 % |
-| **Web page rendering** | `Accurate colors` (couleurs exactes) · `Fast` (filtre plus léger, à choisir seulement si le défilement saccade) | Accurate colors |
 | **Black native screens** | Repeint aussi en noir les écrans qui ne sont pas des pages web (menus, barres, réglages) | Activé |
 
 > ⚠️ N'active pas en même temps le patch **Dark mode** d'une autre source (celui de Doom, par exemple) : les deux se marcheraient dessus.
@@ -52,11 +50,13 @@ Les patches existants comptent principalement sur le *Force Dark* d'Android (`an
 
 ### 🧠 Comment ce patch fonctionne
 
+Seuls les **fonds** passent au noir. Le texte et les icônes sombres sont éclaircis pour rester lisibles. Les **photos ne sont jamais modifiées** : ni assombries, ni recolorées.
+
 **Pages web** (le cœur de l'app)
 
 - Une feuille de style est injectée **dès le début du chargement** de chaque page, par un script « document-start » de WebView quand il est disponible, puis à chaque étape du chargement par sécurité. Il n'y a pas de flash blanc et le fond du WebView est noir pendant le chargement.
 - Toute la page passe par une **inversion de luminosité** faite avec un filtre SVG : `x − min(r,g,b) + 1 − max(r,g,b)`. Le blanc devient **noir pur** (#000000), le texte sombre devient clair, et la teinte est conservée (les liens restent bleu-vert, les prix restent rouges).
-- Les photos, vidéos, bannières, boutons jaunes et orange « Ajouter au panier » / « Acheter maintenant » et les badges repassent une seconde fois dans le même filtre. Comme ce filtre redonne exactement l'original quand on l'applique deux fois, **leurs couleurs sont intactes** (testé au pixel près).
+- Les photos, vidéos, bannières, boutons jaunes et orange « Ajouter au panier » / « Acheter maintenant » et les badges repassent une seconde fois dans le même filtre. Comme ce filtre redonne exactement l'original quand on l'applique deux fois, **ils s'affichent exactement comme Amazon les envoie** (testé au pixel près). Le fondu des photos dans leur vignette grise (`mix-blend-mode: multiply`) est désactivé, car sur une vignette noire il éclaircirait leurs ombres.
 - Les petites icônes restent inversées, ce qui rend les icônes sombres claires. Les pages déjà sombres sont détectées et simplement passées sur fond noir.
 - L'assombrissement propre à Chromium est désactivé sur ces WebViews pour ne pas tout ré-éclaircir.
 - La feuille de style est « constructible », ce qui fait que les règles CSP des pages ne la bloquent pas.
@@ -150,7 +150,7 @@ Il faut un JDK 21 et un jeton GitHub (*classic*, droit `read:packages`) dans `~/
 
 - **Non testé sur un appareil réel** pour l'instant. Le script web a été testé dans Chrome (même moteur que WebView), l'extension compile contre l'API Android 34 et les accroches suivent l'API de Morphe Patcher 2.5.
 - Les écrans en **Jetpack Compose** et les **boîtes de dialogue** sont assombris par Android : ils seront gris très foncé plutôt que noir pur.
-- Les photos produits gardent leur **fond blanc** (c'est l'image elle-même). L'option de luminosité permet de les atténuer.
+- Les photos produits gardent leur **fond blanc** : c'est l'image elle-même, et le patch n'y touche volontairement pas.
 - Au tout premier lancement après le patch, l'écran peut clignoter une fois, le temps qu'Android applique le mode nuit à l'app.
 - Si le **thème sombre étendu** d'Android 16 (« rendre plus d'apps sombres ») est activé, il peut se superposer au patch. Désactive-le si les pages repassent en clair.
 - Pour diagnostiquer un problème, filtre logcat sur le tag `AmazonAmoled`. Le journal de patch de Morphe indique aussi combien d'accroches ont été posées (`AMOLED dark theme: N WebViewClient callback(s)…`).

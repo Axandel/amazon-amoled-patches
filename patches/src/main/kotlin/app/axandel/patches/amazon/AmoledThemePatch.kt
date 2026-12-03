@@ -7,7 +7,6 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.PatchException
 import app.morphe.patcher.patch.booleanOption
 import app.morphe.patcher.patch.classDefForEach
-import app.morphe.patcher.patch.intOption
 import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.mutableClassDefByOrNull
 import app.morphe.patcher.patch.patch
@@ -38,8 +37,8 @@ private val pageCallbacks = listOf(
 @Suppress("unused")
 val amoledThemePatch = patch(
     name = "AMOLED dark theme",
-    description = "Pure black dark theme for the whole app: web pages (products, search, cart...) " +
-        "and native screens. Product photos and the buy buttons keep their real colors. " +
+    description = "Pure black backgrounds for the whole app: web pages (products, search, cart...) " +
+        "and native screens. Text and dark icons are lightened; product photos are never altered. " +
         "Do not combine with another \"Dark mode\" patch.",
     default = true,
 ) {
@@ -63,35 +62,6 @@ val amoledThemePatch = patch(
         required = true,
     )
 
-    val photoBrightness by intOption(
-        key = "photoBrightness",
-        default = 85,
-        values = mapOf(
-            "100% (unchanged)" to 100,
-            "85%" to 85,
-            "70%" to 70,
-            "55%" to 55,
-        ),
-        title = "Brightness of product photos",
-        description = "Product photos have white backgrounds. Dimming them is easier on the eyes " +
-            "at night. Allowed values: 30 to 100.",
-        validator = { it == null || it in 30..100 },
-    )
-
-    val webRendering by stringOption(
-        key = "webRendering",
-        default = "precise",
-        values = mapOf(
-            "Accurate colors (recommended)" to "precise",
-            "Fast (for old or slow phones)" to "fast",
-        ),
-        title = "Web page rendering",
-        description = "\"Accurate colors\" keeps product photos and buttons exactly as they are. " +
-            "\"Fast\" uses a cheaper filter that slightly fades saturated colors. Pick it only if " +
-            "scrolling stutters.",
-        required = true,
-    )
-
     val nativeScreens by booleanOption(
         key = "nativeScreens",
         default = true,
@@ -108,8 +78,6 @@ val amoledThemePatch = patch(
             ?: throw PatchException("Extension method $name not found")
 
         extensionMethod("configuredMode").returnEarly(if (mode == "follow_system") "follow_system" else "on")
-        extensionMethod("configuredPhotoBrightness").returnEarly((photoBrightness ?: 85).coerceIn(30, 100))
-        extensionMethod("configuredPreciseWebColors").returnEarly(webRendering != "fast")
         extensionMethod("configuredNativeScreens").returnEarly(nativeScreens != false)
 
         // endregion

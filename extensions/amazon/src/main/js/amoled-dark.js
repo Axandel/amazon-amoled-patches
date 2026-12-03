@@ -8,16 +8,16 @@
  * How it works: the whole page goes through a lightness inversion applied to the root
  * element (white #FFFFFF becomes pure black #000000, dark text becomes light, hues are kept),
  * then the content that must keep its real colors (product photos, videos, Amazon's
- * yellow/orange buttons, badges) goes through the same inversion a second time, which gives
- * the original colors back. It does not rely on Chromium's automatic darkening, which never
- * produces pure black and which pages can switch off.
+ * yellow/orange buttons, badges) goes through the same inversion a second time. The inversion
+ * is exact, so applying it twice gives the original pixels back: photos are shown exactly as
+ * Amazon serves them, never dimmed or recolored. Only small icons stay inverted, so dark icons
+ * become light and stay visible on the black background. It does not rely on Chromium's
+ * automatic darkening, which never produces pure black and which pages can switch off.
  *
- * Called as: (function (cfg) {...})({b: 0.85, precise: true})
- *   b       brightness of photos and videos (0.3 to 1)
- *   precise true: exact SVG lightness inversion, false: cheaper CSS invert + hue-rotate
- * Safe to run many times on the same document: later runs only update the settings.
+ * Called as: (function () {...})()
+ * Safe to run many times on the same document: later runs only switch it back on.
  */
-(function (cfg) {
+(function () {
   try {
     var w = window;
     var d = document;
@@ -25,7 +25,7 @@
     // again would make them light.
     if (w.top !== w) return;
     if (w.__amoledDark) {
-      w.__amoledDark.on(cfg);
+      w.__amoledDark.on();
       return;
     }
 
@@ -38,13 +38,11 @@
     var SEEN = 'data-amoled-seen';
     var SVG_NS = 'http://www.w3.org/2000/svg';
 
-    // precise: for every pixel, out = x - min(r,g,b) + (1 - max(r,g,b)). White becomes pure
-    //   black, hue and saturation are kept, every step stays inside [0,1], and applying it
-    //   twice gives the original colors back exactly.
-    // fast: the classic invert(1) hue-rotate(180deg). Cheaper on old phones, but saturated
-    //   colors of photos and buttons come back a bit faded.
-    var FAST_INV = 'invert(1) hue-rotate(180deg)';
-    var PRECISE_INV = 'url(#' + FILTER_ID + ')';
+    // For every pixel, out = x - min(r,g,b) + (1 - max(r,g,b)). White becomes pure black,
+    // hue and saturation are kept, every step stays inside [0,1], and applying it twice gives
+    // the original colors back exactly (the classic invert + hue-rotate does not: it fades
+    // photos, which is why it is not used).
+    var INV = 'url(#' + FILTER_ID + ')';
     var INVERT_TABLE = '1 0';
     var FILTER_PRIMITIVES = [
       ['feColorMatrix', { 'in': 'SourceGraphic', result: 'r', type: 'matrix',
@@ -97,9 +95,7 @@
       return list.map(function (s) { return 'html[' + ATTR + '] ' + s; }).join(',');
     }
 
-    function buildCss(b, precise) {
-      var inv = precise ? PRECISE_INV : FAST_INV;
-      var photo = inv + (b < 1 ? ' brightness(' + b + ')' : '');
+    function buildCss() {
       var containers = KEEP.concat(MEDIA).join(',');
       var inner = 'img,picture,video,canvas,embed,object,svg image,[style*="background-image"],' +
         '[style*="background:url"],[style*="background: url"],' + KEEP.join(',');
@@ -108,12 +104,14 @@
         // break position:fixed (sticky "Add to cart" bars, headers, bottom sheets).
         // min-height: the canvas below a short page is not filtered, so the root box must
         // always cover the viewport.
-        'html[' + ATTR + ']{filter:' + inv + '!important;background-color:#fff!important;' +
+        'html[' + ATTR + ']{filter:' + INV + '!important;background-color:#fff!important;' +
           'min-height:100vh!important;color-scheme:only light!important}',
-        // Re-invert photos and media so they look normal (optionally dimmed).
-        prefix(MEDIA) + '{filter:' + photo + '!important}',
+        // Re-invert photos and media: they come back exactly as served, untouched. Amazon
+        // blends product photos into their light gray tile (multiply); against the dark tile
+        // that blend would lift their shadows, so it is turned off.
+        prefix(MEDIA) + '{filter:' + INV + '!important;mix-blend-mode:normal!important}',
         // Re-invert Amazon's colored call-to-action buttons and badges.
-        prefix(KEEP) + '{filter:' + inv + '!important}',
+        prefix(KEEP) + '{filter:' + INV + '!important}',
         // Never re-invert something that is already inside a re-inverted element.
         'html[' + ATTR + '] :is(' + containers + ') :is(' + inner + '){filter:none!important}',
         'html[' + ATTR + '] ::selection{background:#ffd814!important;color:#000!important}',
@@ -122,20 +120,14 @@
       ].join('\n');
     }
 
-    var state = { b: 0.85, precise: true, active: false };
+    var state = { active: false };
     var sheet = null;      // constructable stylesheet (not subject to CSP style-src)
     var styleEl = null;    // fallback <style> element
     var observer = null;
     var pending = false;
 
-    function setCfg(c) {
-      if (!c) return;
-      if (typeof c.b === 'number' && c.b >= 0.3 && c.b <= 1) state.b = c.b;
-      if (typeof c.precise === 'boolean') state.precise = c.precise;
-    }
-
     function ensureFilter() {
-      if (!state.precise || d.getElementById(SVG_ID)) return;
+      if (d.getElementById(SVG_ID)) return;
       var holder = d.body || d.documentElement;
       if (!holder) return;
       var svg = d.createElementNS(SVG_NS, 'svg');
@@ -173,7 +165,7 @@
       var root = d.documentElement;
       if (!root) return;
       ensureFilter();
-      var text = buildCss(state.b, state.precise);
+      var text = buildCss();
       if (!sheet && !styleEl) {
         try {
           if ('adoptedStyleSheets' in d) {
@@ -275,8 +267,7 @@
       else setTimeout(scan, 16);
     }
 
-    function on(c) {
-      setCfg(c);
+    function on() {
       state.active = true;
       var root = d.documentElement;
       if (!root) {
@@ -318,7 +309,7 @@
     }
 
     w.__amoledDark = { on: on, off: off };
-    on(cfg);
+    on();
   } catch (e) {
     // Never break the page.
   }

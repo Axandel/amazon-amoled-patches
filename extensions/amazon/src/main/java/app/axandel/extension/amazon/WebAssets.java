@@ -4,15 +4,15 @@ package app.axandel.extension.amazon;
 final class WebAssets {
     private WebAssets() {}
 
-    /** A JavaScript function expression taking the settings object. */
+    /** A JavaScript function expression, called with no argument. */
     static final String DARK_JS =
-        "(function (cfg) {\n" +
+        "(function () {\n" +
         "  try {\n" +
         "    var w = window;\n" +
         "    var d = document;\n" +
         "    if (w.top !== w) return;\n" +
         "    if (w.__amoledDark) {\n" +
-        "      w.__amoledDark.on(cfg);\n" +
+        "      w.__amoledDark.on();\n" +
         "      return;\n" +
         "    }\n" +
         "    var STYLE_ID = 'amoled-dark-style';\n" +
@@ -23,8 +23,7 @@ final class WebAssets {
         "    var ICON = 'data-amoled-icon';\n" +
         "    var SEEN = 'data-amoled-seen';\n" +
         "    var SVG_NS = 'http://www.w3.org/2000/svg';\n" +
-        "    var FAST_INV = 'invert(1) hue-rotate(180deg)';\n" +
-        "    var PRECISE_INV = 'url(#' + FILTER_ID + ')';\n" +
+        "    var INV = 'url(#' + FILTER_ID + ')';\n" +
         "    var INVERT_TABLE = '1 0';\n" +
         "    var FILTER_PRIMITIVES = [\n" +
         "      ['feColorMatrix', { 'in': 'SourceGraphic', result: 'r', type: 'matrix',\n" +
@@ -68,34 +67,27 @@ final class WebAssets {
         "    function prefix(list) {\n" +
         "      return list.map(function (s) { return 'html[' + ATTR + '] ' + s; }).join(',');\n" +
         "    }\n" +
-        "    function buildCss(b, precise) {\n" +
-        "      var inv = precise ? PRECISE_INV : FAST_INV;\n" +
-        "      var photo = inv + (b < 1 ? ' brightness(' + b + ')' : '');\n" +
+        "    function buildCss() {\n" +
         "      var containers = KEEP.concat(MEDIA).join(',');\n" +
         "      var inner = 'img,picture,video,canvas,embed,object,svg image,[style*=\"background-image\"],' +\n" +
         "        '[style*=\"background:url\"],[style*=\"background: url\"],' + KEEP.join(',');\n" +
         "      return [\n" +
-        "        'html[' + ATTR + ']{filter:' + inv + '!important;background-color:#fff!important;' +\n" +
+        "        'html[' + ATTR + ']{filter:' + INV + '!important;background-color:#fff!important;' +\n" +
         "          'min-height:100vh!important;color-scheme:only light!important}',\n" +
-        "        prefix(MEDIA) + '{filter:' + photo + '!important}',\n" +
-        "        prefix(KEEP) + '{filter:' + inv + '!important}',\n" +
+        "        prefix(MEDIA) + '{filter:' + INV + '!important;mix-blend-mode:normal!important}',\n" +
+        "        prefix(KEEP) + '{filter:' + INV + '!important}',\n" +
         "        'html[' + ATTR + '] :is(' + containers + ') :is(' + inner + '){filter:none!important}',\n" +
         "        'html[' + ATTR + '] ::selection{background:#ffd814!important;color:#000!important}',\n" +
         "        'html[' + NATIVE + '],html[' + NATIVE + '] body{background-color:#000!important}'\n" +
         "      ].join('\\n');\n" +
         "    }\n" +
-        "    var state = { b: 0.85, precise: true, active: false };\n" +
+        "    var state = { active: false };\n" +
         "    var sheet = null;      // constructable stylesheet (not subject to CSP style-src)\n" +
         "    var styleEl = null;    // fallback <style> element\n" +
         "    var observer = null;\n" +
         "    var pending = false;\n" +
-        "    function setCfg(c) {\n" +
-        "      if (!c) return;\n" +
-        "      if (typeof c.b === 'number' && c.b >= 0.3 && c.b <= 1) state.b = c.b;\n" +
-        "      if (typeof c.precise === 'boolean') state.precise = c.precise;\n" +
-        "    }\n" +
         "    function ensureFilter() {\n" +
-        "      if (!state.precise || d.getElementById(SVG_ID)) return;\n" +
+        "      if (d.getElementById(SVG_ID)) return;\n" +
         "      var holder = d.body || d.documentElement;\n" +
         "      if (!holder) return;\n" +
         "      var svg = d.createElementNS(SVG_NS, 'svg');\n" +
@@ -132,7 +124,7 @@ final class WebAssets {
         "      var root = d.documentElement;\n" +
         "      if (!root) return;\n" +
         "      ensureFilter();\n" +
-        "      var text = buildCss(state.b, state.precise);\n" +
+        "      var text = buildCss();\n" +
         "      if (!sheet && !styleEl) {\n" +
         "        try {\n" +
         "          if ('adoptedStyleSheets' in d) {\n" +
@@ -224,8 +216,7 @@ final class WebAssets {
         "      if (w.requestAnimationFrame) w.requestAnimationFrame(scan);\n" +
         "      else setTimeout(scan, 16);\n" +
         "    }\n" +
-        "    function on(c) {\n" +
-        "      setCfg(c);\n" +
+        "    function on() {\n" +
         "      state.active = true;\n" +
         "      var root = d.documentElement;\n" +
         "      if (!root) {\n" +
@@ -264,7 +255,7 @@ final class WebAssets {
         "      if (svg && svg.parentNode) svg.parentNode.removeChild(svg);\n" +
         "    }\n" +
         "    w.__amoledDark = { on: on, off: off };\n" +
-        "    on(cfg);\n" +
+        "    on();\n" +
         "  } catch (e) {\n" +
         "  }\n" +
         "})\n";

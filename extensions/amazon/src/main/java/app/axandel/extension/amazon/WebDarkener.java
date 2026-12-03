@@ -35,10 +35,7 @@ final class WebDarkener {
 
     private static String script() {
         if (script == null) {
-            int brightness = Math.max(30, Math.min(100, AmoledTheme.configuredPhotoBrightness()));
-            String cfg = "{\"b\":" + (brightness / 100.0) + ",\"precise\":"
-                    + AmoledTheme.configuredPreciseWebColors() + "}";
-            script = "(" + WebAssets.DARK_JS + ")(" + cfg + ");";
+            script = "(" + WebAssets.DARK_JS + ")();";
         }
         return script;
     }
