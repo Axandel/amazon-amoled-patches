@@ -18,31 +18,44 @@ final class WebAssets {
         "    var STYLE_ID = 'amoled-dark-style';\n" +
         "    var SVG_ID = 'amoled-dark-svg';\n" +
         "    var FILTER_ID = 'amoled-dark-lightness';\n" +
+        "    var ROOT_FILTER_ID = 'amoled-dark-lightness-root';\n" +
         "    var ATTR = 'data-amoled';\n" +
         "    var NATIVE = 'data-amoled-native';\n" +
         "    var ICON = 'data-amoled-icon';\n" +
         "    var SEEN = 'data-amoled-seen';\n" +
+        "    var BG = 'data-amoled-bg';\n" +
+        "    var TALL = 'data-amoled-tall';\n" +
+        "    var SPLIT = 'data-amoled-split';\n" +
         "    var SVG_NS = 'http://www.w3.org/2000/svg';\n" +
         "    var INV = 'url(#' + FILTER_ID + ')';\n" +
+        "    var ROOT_INV = 'url(#' + ROOT_FILTER_ID + ')';\n" +
         "    var INVERT_TABLE = '1 0';\n" +
         "    var FILTER_PRIMITIVES = [\n" +
-        "      ['feColorMatrix', { 'in': 'SourceGraphic', result: 'r', type: 'matrix',\n" +
+        "      ['feColorMatrix', { 'in': 'SourceGraphic', result: 'op', type: 'matrix',\n" +
+        "        values: '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1' }],\n" +
+        "      ['feColorMatrix', { 'in': 'op', result: 'r', type: 'matrix',\n" +
         "        values: '1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1' }],\n" +
-        "      ['feColorMatrix', { 'in': 'SourceGraphic', result: 'g', type: 'matrix',\n" +
+        "      ['feColorMatrix', { 'in': 'op', result: 'g', type: 'matrix',\n" +
         "        values: '0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 1' }],\n" +
-        "      ['feColorMatrix', { 'in': 'SourceGraphic', result: 'b', type: 'matrix',\n" +
+        "      ['feColorMatrix', { 'in': 'op', result: 'b', type: 'matrix',\n" +
         "        values: '0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 1' }],\n" +
         "      ['feBlend', { 'in': 'r', in2: 'g', mode: 'lighten', result: 'mx1' }],\n" +
         "      ['feBlend', { 'in': 'mx1', in2: 'b', mode: 'lighten', result: 'mx' }],\n" +
         "      ['feBlend', { 'in': 'r', in2: 'g', mode: 'darken', result: 'mn1' }],\n" +
         "      ['feBlend', { 'in': 'mn1', in2: 'b', mode: 'darken', result: 'mn' }],\n" +
         "      ['feComponentTransfer', { 'in': 'mn', result: 'mninv' }, true],\n" +
-        "      ['feComposite', { 'in': 'SourceGraphic', in2: 'mninv', operator: 'arithmetic',\n" +
+        "      ['feComposite', { 'in': 'op', in2: 'mninv', operator: 'arithmetic',\n" +
         "        k1: '0', k2: '1', k3: '1', k4: '-1', result: 'shifted' }],\n" +
         "      ['feComponentTransfer', { 'in': 'mx', result: 'mxinv' }, true],\n" +
         "      ['feComposite', { 'in': 'shifted', in2: 'mxinv', operator: 'arithmetic',\n" +
-        "        k1: '0', k2: '1', k3: '1', k4: '0' }]\n" +
+        "        k1: '0', k2: '1', k3: '1', k4: '0', result: 'inv' }],\n" +
+        "      ['feComposite', { 'in': 'inv', in2: 'SourceGraphic', operator: 'in' }]\n" +
         "    ];\n" +
+        "    var FILTER_REGIONS = {};\n" +
+        "    FILTER_REGIONS[FILTER_ID] = { x: '0', y: '0', width: '1', height: '1',\n" +
+        "      filterUnits: 'objectBoundingBox' };\n" +
+        "    FILTER_REGIONS[ROOT_FILTER_ID] = { x: '-10000', y: '-10000', width: '100000',\n" +
+        "      height: '100000000', filterUnits: 'userSpaceOnUse' };\n" +
         "    var KEEP = [\n" +
         "      '.a-button-primary',\n" +
         "      '.a-button-oneclick',\n" +
@@ -60,23 +73,35 @@ final class WebAssets {
         "      'embed',\n" +
         "      'object',\n" +
         "      'svg image',\n" +
+        "      '[' + BG + ']',\n" +
         "      '[style*=\"background-image\"]',\n" +
         "      '[style*=\"background:url\"]',\n" +
         "      '[style*=\"background: url\"]'\n" +
         "    ];\n" +
+        "    var INNER = [\n" +
+        "      'img', 'picture', 'video', 'canvas', 'embed', 'object', 'svg image', '[' + BG + ']',\n" +
+        "      '[style*=\"background-image\"]', '[style*=\"background:url\"]', '[style*=\"background: url\"]'\n" +
+        "    ].concat(KEEP);\n" +
+        "    var MEDIA_TAGS = { IMG: 1, PICTURE: 1, VIDEO: 1, CANVAS: 1, EMBED: 1, OBJECT: 1, SVG: 1,\n" +
+        "      svg: 1, IFRAME: 1 };\n" +
         "    function prefix(list) {\n" +
         "      return list.map(function (s) { return 'html[' + ATTR + '] ' + s; }).join(',');\n" +
         "    }\n" +
         "    function buildCss() {\n" +
         "      var containers = KEEP.concat(MEDIA).join(',');\n" +
-        "      var inner = 'img,picture,video,canvas,embed,object,svg image,[style*=\"background-image\"],' +\n" +
-        "        '[style*=\"background:url\"],[style*=\"background: url\"],' + KEEP.join(',');\n" +
+        "      var tall = 'html[' + ATTR + '][' + TALL + '] ';\n" +
         "      return [\n" +
-        "        'html[' + ATTR + ']{filter:' + INV + '!important;background-color:#fff!important;' +\n" +
-        "          'min-height:100vh!important;color-scheme:only light!important}',\n" +
+        "        'html[' + ATTR + ']{filter:' + ROOT_INV + '!important;background-color:transparent!important;' +\n" +
+        "          'background-image:none!important;color-scheme:only light!important}',\n" +
+        "        'html[' + ATTR + '] body{background-color:transparent!important;background-image:none!important}',\n" +
         "        prefix(MEDIA) + '{filter:' + INV + '!important;mix-blend-mode:normal!important}',\n" +
         "        prefix(KEEP) + '{filter:' + INV + '!important}',\n" +
-        "        'html[' + ATTR + '] :is(' + containers + ') :is(' + inner + '){filter:none!important}',\n" +
+        "        'html[' + ATTR + '] :is(' + containers + ') :is(' + INNER.join(',') + '){filter:none!important}',\n" +
+        "        tall.trim() + '{filter:none!important}',\n" +
+        "        tall + '[' + SPLIT + ']>*{filter:' + INV + '!important}',\n" +
+        "        tall + '[' + SPLIT + ']{filter:none!important;background-color:transparent!important;' +\n" +
+        "          'background-image:none!important}',\n" +
+        "        tall + '[' + SPLIT + ']>:is(' + containers + '){filter:none!important}',\n" +
         "        'html[' + ATTR + '] ::selection{background:#ffd814!important;color:#000!important}',\n" +
         "        'html[' + NATIVE + '],html[' + NATIVE + '] body{background-color:#000!important}'\n" +
         "      ].join('\\n');\n" +
@@ -85,7 +110,15 @@ final class WebAssets {
         "    var sheet = null;      // constructable stylesheet (not subject to CSP style-src)\n" +
         "    var styleEl = null;    // fallback <style> element\n" +
         "    var observer = null;\n" +
+        "    var sizeObserver = null;\n" +
         "    var pending = false;\n" +
+        "    var queue = [];\n" +
+        "    var queueHead = 0;\n" +
+        "    var blocksTimer = 0;\n" +
+        "    var blocksRun = 0;\n" +
+        "    function now() {\n" +
+        "      return w.performance && w.performance.now ? w.performance.now() : Date.now();\n" +
+        "    }\n" +
         "    function ensureFilter() {\n" +
         "      if (d.getElementById(SVG_ID)) return;\n" +
         "      var holder = d.body || d.documentElement;\n" +
@@ -100,24 +133,27 @@ final class WebAssets {
         "      svg.style.height = '0';\n" +
         "      svg.style.overflow = 'hidden';\n" +
         "      svg.style.pointerEvents = 'none';\n" +
-        "      var filter = d.createElementNS(SVG_NS, 'filter');\n" +
-        "      var fa = { id: FILTER_ID, x: '0', y: '0', width: '1', height: '1',\n" +
-        "        filterUnits: 'objectBoundingBox', 'color-interpolation-filters': 'sRGB' };\n" +
-        "      for (var k in fa) filter.setAttribute(k, fa[k]);\n" +
-        "      FILTER_PRIMITIVES.forEach(function (p) {\n" +
-        "        var el = d.createElementNS(SVG_NS, p[0]);\n" +
-        "        for (var a in p[1]) el.setAttribute(a, p[1][a]);\n" +
-        "        if (p[2]) {\n" +
-        "          ['feFuncR', 'feFuncG', 'feFuncB'].forEach(function (f) {\n" +
-        "            var fn = d.createElementNS(SVG_NS, f);\n" +
-        "            fn.setAttribute('type', 'table');\n" +
-        "            fn.setAttribute('tableValues', INVERT_TABLE);\n" +
-        "            el.appendChild(fn);\n" +
-        "          });\n" +
-        "        }\n" +
-        "        filter.appendChild(el);\n" +
+        "      [FILTER_ID, ROOT_FILTER_ID].forEach(function (id) {\n" +
+        "        var filter = d.createElementNS(SVG_NS, 'filter');\n" +
+        "        var fa = FILTER_REGIONS[id];\n" +
+        "        filter.setAttribute('id', id);\n" +
+        "        filter.setAttribute('color-interpolation-filters', 'sRGB');\n" +
+        "        for (var k in fa) filter.setAttribute(k, fa[k]);\n" +
+        "        FILTER_PRIMITIVES.forEach(function (p) {\n" +
+        "          var el = d.createElementNS(SVG_NS, p[0]);\n" +
+        "          for (var a in p[1]) el.setAttribute(a, p[1][a]);\n" +
+        "          if (p[2]) {\n" +
+        "            ['feFuncR', 'feFuncG', 'feFuncB'].forEach(function (f) {\n" +
+        "              var fn = d.createElementNS(SVG_NS, f);\n" +
+        "              fn.setAttribute('type', 'table');\n" +
+        "              fn.setAttribute('tableValues', INVERT_TABLE);\n" +
+        "              el.appendChild(fn);\n" +
+        "            });\n" +
+        "          }\n" +
+        "          filter.appendChild(el);\n" +
+        "        });\n" +
+        "        svg.appendChild(filter);\n" +
         "      });\n" +
-        "      svg.appendChild(filter);\n" +
         "      holder.appendChild(svg);\n" +
         "    }\n" +
         "    function ensureStyle() {\n" +
@@ -176,45 +212,168 @@ final class WebAssets {
         "        root.setAttribute(ATTR, '');\n" +
         "      }\n" +
         "    }\n" +
-        "    function classify(img) {\n" +
-        "      if (img.hasAttribute(SEEN)) return;\n" +
-        "      var src = img.currentSrc || img.src || '';\n" +
-        "      var icon = false;\n" +
-        "      if (/\\.svg([?#]|$)/i.test(src) || /^data:image\\/svg/i.test(src)) {\n" +
-        "        icon = true;\n" +
-        "      } else {\n" +
-        "        var nw = img.naturalWidth;\n" +
-        "        var nh = img.naturalHeight;\n" +
-        "        if ((!nw || !nh) && !img.complete) {\n" +
-        "          img.addEventListener('load', function () { classify(img); }, { once: true });\n" +
-        "          return;\n" +
-        "        }\n" +
-        "        var r = img.getBoundingClientRect();\n" +
-        "        var natural = Math.max(nw || 0, nh || 0);\n" +
-        "        var shown = Math.max(r.width, r.height);\n" +
-        "        if ((natural > 0 && natural <= 40) || (shown > 0 && shown <= 28)) icon = true;\n" +
-        "        if (/\\/images\\/I\\//.test(src)) icon = false;\n" +
+        "    function watchSize(el) {\n" +
+        "      if (!sizeObserver) {\n" +
+        "        if (!w.ResizeObserver) return;\n" +
+        "        sizeObserver = new ResizeObserver(function (entries) {\n" +
+        "          for (var i = 0; i < entries.length; i++) {\n" +
+        "            var r = entries[i].contentRect;\n" +
+        "            if (r.width > 0 && r.height > 0) {\n" +
+        "              sizeObserver.unobserve(entries[i].target);\n" +
+        "              enqueue(entries[i].target, false);\n" +
+        "            }\n" +
+        "          }\n" +
+        "        });\n" +
         "      }\n" +
-        "      img.setAttribute(SEEN, '');\n" +
-        "      if (icon) img.setAttribute(ICON, '');\n" +
+        "      sizeObserver.observe(el);\n" +
         "    }\n" +
-        "    function scan() {\n" +
+        "    function setFlag(el, attr, on) {\n" +
+        "      if (on) {\n" +
+        "        if (!el.hasAttribute(attr)) el.setAttribute(attr, '');\n" +
+        "      } else if (el.hasAttribute(attr)) {\n" +
+        "        el.removeAttribute(attr);\n" +
+        "      }\n" +
+        "    }\n" +
+        "    function classifyImage(img) {\n" +
+        "      var src = img.currentSrc || img.src || '';\n" +
+        "      if (img.__amoledSrc === src && img.hasAttribute(SEEN)) return;\n" +
+        "      var svg = /\\.svg([?#]|$)/i.test(src) || /^data:image\\/svg/i.test(src);\n" +
+        "      var r = img.getBoundingClientRect();\n" +
+        "      var shown = Math.max(r.width, r.height);\n" +
+        "      var natural = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);\n" +
+        "      var icon;\n" +
+        "      if (/\\/images\\/I\\//.test(src)) {\n" +
+        "        icon = false;\n" +
+        "      } else if (shown > 0) {\n" +
+        "        icon = shown <= (svg ? 64 : 40) || (natural >= 8 && natural <= 48 && shown <= 96);\n" +
+        "      } else if (natural > 0 || svg) {\n" +
+        "        icon = svg || (natural >= 8 && natural <= 40);\n" +
+        "        watchSize(img);\n" +
+        "      } else {\n" +
+        "        watchSize(img);\n" +
+        "        return;\n" +
+        "      }\n" +
+        "      img.__amoledSrc = src;\n" +
+        "      setFlag(img, SEEN, true);\n" +
+        "      setFlag(img, ICON, icon);\n" +
+        "    }\n" +
+        "    function classifyBackground(el) {\n" +
+        "      var bi = getComputedStyle(el).backgroundImage;\n" +
+        "      if (!bi || bi.indexOf('url(') < 0) {\n" +
+        "        setFlag(el, BG, false);\n" +
+        "        return;\n" +
+        "      }\n" +
+        "      var r = el.getBoundingClientRect();\n" +
+        "      if (!r.width || !r.height) {\n" +
+        "        watchSize(el);\n" +
+        "        return;\n" +
+        "      }\n" +
+        "      var shown = Math.max(r.width, r.height);\n" +
+        "      var picture = shown > 40 && r.height <= 900 && el.getElementsByTagName('*').length <= 40;\n" +
+        "      setFlag(el, BG, picture);\n" +
+        "    }\n" +
+        "    function checkElement(el) {\n" +
+        "      if (!el.isConnected) return;\n" +
+        "      if (el.tagName === 'IMG') {\n" +
+        "        classifyImage(el);\n" +
+        "        return;\n" +
+        "      }\n" +
+        "      if (el === d.documentElement || el === d.body || el.namespaceURI === SVG_NS) return;\n" +
+        "      classifyBackground(el);\n" +
+        "    }\n" +
+        "    function enqueue(node, deep) {\n" +
+        "      if (!node || node.nodeType !== 1) return;\n" +
+        "      queue.push(node);\n" +
+        "      if (deep && node.firstElementChild) {\n" +
+        "        var all = node.getElementsByTagName('*');\n" +
+        "        for (var i = 0; i < all.length; i++) queue.push(all[i]);\n" +
+        "      }\n" +
+        "      schedule();\n" +
+        "    }\n" +
+        "    function processQueue() {\n" +
         "      pending = false;\n" +
         "      if (!state.active) return;\n" +
         "      var root = d.documentElement;\n" +
         "      if (!root) return;\n" +
         "      ensureStyle();\n" +
         "      if (!root.hasAttribute(ATTR) && !root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');\n" +
-        "      var imgs = d.getElementsByTagName('img');\n" +
-        "      for (var i = 0; i < imgs.length; i++) {\n" +
-        "        if (!imgs[i].hasAttribute(SEEN)) classify(imgs[i]);\n" +
+        "      var start = now();\n" +
+        "      while (queueHead < queue.length) {\n" +
+        "        var el = queue[queueHead++];\n" +
+        "        try { checkElement(el); } catch (e) { /* keep going */ }\n" +
+        "        if ((queueHead & 31) === 0 && now() - start > 8) break;\n" +
+        "      }\n" +
+        "      if (queueHead >= queue.length) {\n" +
+        "        queue = [];\n" +
+        "        queueHead = 0;\n" +
+        "      } else {\n" +
+        "        schedule();\n" +
         "      }\n" +
         "    }\n" +
         "    function schedule() {\n" +
         "      if (pending) return;\n" +
         "      pending = true;\n" +
-        "      if (w.requestAnimationFrame) w.requestAnimationFrame(scan);\n" +
-        "      else setTimeout(scan, 16);\n" +
+        "      if (w.requestAnimationFrame) w.requestAnimationFrame(processQueue);\n" +
+        "      else setTimeout(processQueue, 16);\n" +
+        "    }\n" +
+        "    function isTallViewport() {\n" +
+        "      var dpr = w.devicePixelRatio || 1;\n" +
+        "      var screenHeight = (w.screen && w.screen.height) || 0;\n" +
+        "      return screenHeight > 0 && w.innerHeight > screenHeight * 1.25 && w.innerHeight * dpr > 3500;\n" +
+        "    }\n" +
+        "    function layoutBlocks() {\n" +
+        "      blocksTimer = 0;\n" +
+        "      var root = d.documentElement;\n" +
+        "      var body = d.body;\n" +
+        "      if (!root || !body || !state.active) return;\n" +
+        "      var marked = d.querySelectorAll('[' + SPLIT + ']');\n" +
+        "      if (!isTallViewport()) {\n" +
+        "        setFlag(root, TALL, false);\n" +
+        "        for (var m = 0; m < marked.length; m++) marked[m].removeAttribute(SPLIT);\n" +
+        "        return;\n" +
+        "      }\n" +
+        "      var run = ++blocksRun;\n" +
+        "      var limit = Math.floor(3500 / (w.devicePixelRatio || 1));\n" +
+        "      var stack = [body];\n" +
+        "      while (stack.length) {\n" +
+        "        var el = stack.pop();\n" +
+        "        el.__amoledBlocks = run;\n" +
+        "        setFlag(el, SPLIT, true);\n" +
+        "        var kids = el.children;\n" +
+        "        for (var i = 0; i < kids.length; i++) {\n" +
+        "          var k = kids[i];\n" +
+        "          if (MEDIA_TAGS[k.tagName] || !k.firstElementChild) continue;\n" +
+        "          if (k.getBoundingClientRect().height > limit) stack.push(k);\n" +
+        "        }\n" +
+        "      }\n" +
+        "      for (var j = 0; j < marked.length; j++) {\n" +
+        "        if (marked[j].__amoledBlocks !== run) marked[j].removeAttribute(SPLIT);\n" +
+        "      }\n" +
+        "      setFlag(root, TALL, true);\n" +
+        "    }\n" +
+        "    function scheduleBlocks() {\n" +
+        "      if (blocksTimer) return;\n" +
+        "      blocksTimer = setTimeout(layoutBlocks, 250);\n" +
+        "    }\n" +
+        "    function onMutations(records) {\n" +
+        "      for (var i = 0; i < records.length; i++) {\n" +
+        "        var rec = records[i];\n" +
+        "        if (rec.type === 'childList') {\n" +
+        "          for (var j = 0; j < rec.addedNodes.length; j++) enqueue(rec.addedNodes[j], true);\n" +
+        "        } else {\n" +
+        "          var t = rec.target;\n" +
+        "          enqueue(t, rec.attributeName === 'class' && t.getElementsByTagName('*').length <= 50);\n" +
+        "          if (t.tagName === 'IMG') t.removeAttribute(SEEN);\n" +
+        "        }\n" +
+        "      }\n" +
+        "      scheduleBlocks();\n" +
+        "    }\n" +
+        "    function onLoadCapture(e) {\n" +
+        "      var t = e.target;\n" +
+        "      if (t && t.tagName === 'IMG') {\n" +
+        "        t.removeAttribute(SEEN);\n" +
+        "        enqueue(t, false);\n" +
+        "      }\n" +
         "    }\n" +
         "    function on() {\n" +
         "      state.active = true;\n" +
@@ -231,22 +390,30 @@ final class WebAssets {
         "      ensureStyle();\n" +
         "      if (!root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');\n" +
         "      if (!observer && w.MutationObserver) {\n" +
-        "        observer = new MutationObserver(schedule);\n" +
-        "        observer.observe(root, { childList: true, subtree: true });\n" +
+        "        observer = new MutationObserver(onMutations);\n" +
+        "        observer.observe(root, { childList: true, subtree: true, attributes: true,\n" +
+        "          attributeFilter: ['src', 'srcset', 'class'] });\n" +
+        "        d.addEventListener('load', onLoadCapture, true);\n" +
+        "        w.addEventListener('resize', scheduleBlocks);\n" +
         "      }\n" +
+        "      var ready = function () { checkNativeDark(); enqueue(root, true); layoutBlocks(); };\n" +
         "      if (d.readyState === 'loading') {\n" +
-        "        d.addEventListener('DOMContentLoaded', function () { checkNativeDark(); scan(); }, { once: true });\n" +
+        "        d.addEventListener('DOMContentLoaded', ready, { once: true });\n" +
         "      } else {\n" +
         "        checkNativeDark();\n" +
         "      }\n" +
-        "      w.addEventListener('load', function () { checkNativeDark(); scan(); }, { once: true });\n" +
-        "      schedule();\n" +
+        "      w.addEventListener('load', ready, { once: true });\n" +
+        "      enqueue(root, true);\n" +
+        "      scheduleBlocks();\n" +
         "    }\n" +
         "    function off() {\n" +
         "      state.active = false;\n" +
         "      if (observer) { observer.disconnect(); observer = null; }\n" +
+        "      if (sizeObserver) { sizeObserver.disconnect(); sizeObserver = null; }\n" +
+        "      d.removeEventListener('load', onLoadCapture, true);\n" +
+        "      w.removeEventListener('resize', scheduleBlocks);\n" +
         "      var root = d.documentElement;\n" +
-        "      if (root) { root.removeAttribute(ATTR); root.removeAttribute(NATIVE); }\n" +
+        "      if (root) { root.removeAttribute(ATTR); root.removeAttribute(NATIVE); root.removeAttribute(TALL); }\n" +
         "      if (sheet) {\n" +
         "        d.adoptedStyleSheets = d.adoptedStyleSheets.filter(function (s) { return s !== sheet; });\n" +
         "      }\n" +
