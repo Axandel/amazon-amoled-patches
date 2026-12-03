@@ -73,14 +73,10 @@ final class WebAssets {
         "      'embed',\n" +
         "      'object',\n" +
         "      'svg image',\n" +
-        "      '[' + BG + ']',\n" +
-        "      '[style*=\"background-image\"]',\n" +
-        "      '[style*=\"background:url\"]',\n" +
-        "      '[style*=\"background: url\"]'\n" +
+        "      '[' + BG + ']'\n" +
         "    ];\n" +
         "    var INNER = [\n" +
-        "      'img', 'picture', 'video', 'canvas', 'embed', 'object', 'svg image', '[' + BG + ']',\n" +
-        "      '[style*=\"background-image\"]', '[style*=\"background:url\"]', '[style*=\"background: url\"]'\n" +
+        "      'img', 'picture', 'video', 'canvas', 'embed', 'object', 'svg image', '[' + BG + ']'\n" +
         "    ].concat(KEEP);\n" +
         "    var MEDIA_TAGS = { IMG: 1, PICTURE: 1, VIDEO: 1, CANVAS: 1, EMBED: 1, OBJECT: 1, SVG: 1,\n" +
         "      svg: 1, IFRAME: 1 };\n" +
@@ -106,7 +102,18 @@ final class WebAssets {
         "        'html[' + NATIVE + '],html[' + NATIVE + '] body{background-color:#000!important}'\n" +
         "      ].join('\\n');\n" +
         "    }\n" +
+        "    function buildShadowCss() {\n" +
+        "      var containers = KEEP.concat(MEDIA).join(',');\n" +
+        "      return [\n" +
+        "        MEDIA.join(',') + '{filter:' + INV + '!important;mix-blend-mode:normal!important}',\n" +
+        "        KEEP.join(',') + '{filter:' + INV + '!important}',\n" +
+        "        ':is(' + containers + ') :is(' + INNER.join(',') + '){filter:none!important}'\n" +
+        "      ].join('\\n');\n" +
+        "    }\n" +
         "    var state = { active: false };\n" +
+        "    var shadowSheet = null;\n" +
+        "    var shadowRoots = [];\n" +
+        "    var hostRoots = w.WeakMap ? new WeakMap() : null;\n" +
         "    var sheet = null;      // constructable stylesheet (not subject to CSP style-src)\n" +
         "    var styleEl = null;    // fallback <style> element\n" +
         "    var observer = null;\n" +
@@ -123,6 +130,9 @@ final class WebAssets {
         "      if (d.getElementById(SVG_ID)) return;\n" +
         "      var holder = d.body || d.documentElement;\n" +
         "      if (!holder) return;\n" +
+        "      holder.appendChild(makeFilterSvg());\n" +
+        "    }\n" +
+        "    function makeFilterSvg() {\n" +
         "      var svg = d.createElementNS(SVG_NS, 'svg');\n" +
         "      svg.setAttribute('id', SVG_ID);\n" +
         "      svg.setAttribute('aria-hidden', 'true');\n" +
@@ -154,7 +164,12 @@ final class WebAssets {
         "        });\n" +
         "        svg.appendChild(filter);\n" +
         "      });\n" +
-        "      holder.appendChild(svg);\n" +
+        "      return svg;\n" +
+        "    }\n" +
+        "    function ensureShadowFilter(root) {\n" +
+        "      try {\n" +
+        "        if (!root.querySelector('#' + SVG_ID)) root.appendChild(makeFilterSvg());\n" +
+        "      } catch (e) { /* closed or detached */ }\n" +
         "    }\n" +
         "    function ensureStyle() {\n" +
         "      var root = d.documentElement;\n" +
@@ -211,21 +226,34 @@ final class WebAssets {
         "        root.removeAttribute(NATIVE);\n" +
         "        root.setAttribute(ATTR, '');\n" +
         "      }\n" +
+        "      syncShadowSheet();\n" +
         "    }\n" +
         "    function watchSize(el) {\n" +
+        "      if (el.__amoledWatched) return;\n" +
         "      if (!sizeObserver) {\n" +
         "        if (!w.ResizeObserver) return;\n" +
         "        sizeObserver = new ResizeObserver(function (entries) {\n" +
         "          for (var i = 0; i < entries.length; i++) {\n" +
+        "            var t = entries[i].target;\n" +
         "            var r = entries[i].contentRect;\n" +
-        "            if (r.width > 0 && r.height > 0) {\n" +
-        "              sizeObserver.unobserve(entries[i].target);\n" +
-        "              enqueue(entries[i].target, false);\n" +
+        "            if (t.tagName === 'IMG') {\n" +
+        "              t.removeAttribute(SEEN);\n" +
+        "              enqueue(t, false);\n" +
+        "            } else if (r.width > 0 && r.height > 0) {\n" +
+        "              sizeObserver.unobserve(t);\n" +
+        "              t.__amoledWatched = false;\n" +
+        "              enqueue(t, false);\n" +
         "            }\n" +
         "          }\n" +
         "        });\n" +
         "      }\n" +
+        "      el.__amoledWatched = true;\n" +
         "      sizeObserver.observe(el);\n" +
+        "    }\n" +
+        "    function layoutSize(el) {\n" +
+        "      if (typeof el.offsetWidth === 'number') return Math.max(el.offsetWidth, el.offsetHeight);\n" +
+        "      var r = el.getBoundingClientRect();\n" +
+        "      return Math.max(r.width, r.height);\n" +
         "    }\n" +
         "    function setFlag(el, attr, on) {\n" +
         "      if (on) {\n" +
@@ -238,8 +266,8 @@ final class WebAssets {
         "      var src = img.currentSrc || img.src || '';\n" +
         "      if (img.__amoledSrc === src && img.hasAttribute(SEEN)) return;\n" +
         "      var svg = /\\.svg([?#]|$)/i.test(src) || /^data:image\\/svg/i.test(src);\n" +
-        "      var r = img.getBoundingClientRect();\n" +
-        "      var shown = Math.max(r.width, r.height);\n" +
+        "      var shown = layoutSize(img);\n" +
+        "      watchSize(img);\n" +
         "      var natural = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);\n" +
         "      var icon;\n" +
         "      if (/\\/images\\/I\\//.test(src)) {\n" +
@@ -248,9 +276,7 @@ final class WebAssets {
         "        icon = shown <= (svg ? 64 : 40) || (natural >= 8 && natural <= 48 && shown <= 96);\n" +
         "      } else if (natural > 0 || svg) {\n" +
         "        icon = svg || (natural >= 8 && natural <= 40);\n" +
-        "        watchSize(img);\n" +
         "      } else {\n" +
-        "        watchSize(img);\n" +
         "        return;\n" +
         "      }\n" +
         "      img.__amoledSrc = src;\n" +
@@ -263,17 +289,62 @@ final class WebAssets {
         "        setFlag(el, BG, false);\n" +
         "        return;\n" +
         "      }\n" +
-        "      var r = el.getBoundingClientRect();\n" +
-        "      if (!r.width || !r.height) {\n" +
+        "      var width = typeof el.offsetWidth === 'number' ? el.offsetWidth : el.getBoundingClientRect().width;\n" +
+        "      var height = typeof el.offsetHeight === 'number' ? el.offsetHeight : el.getBoundingClientRect().height;\n" +
+        "      if (!width || !height) {\n" +
         "        watchSize(el);\n" +
         "        return;\n" +
         "      }\n" +
-        "      var shown = Math.max(r.width, r.height);\n" +
-        "      var picture = shown > 40 && r.height <= 900 && el.getElementsByTagName('*').length <= 40;\n" +
+        "      var text = (el.textContent || '').replace(/\\s+/g, '');\n" +
+        "      var picture = Math.max(width, height) > 40 && height <= 900 &&\n" +
+        "        el.getElementsByTagName('*').length <= 40 && text.length <= 60;\n" +
         "      setFlag(el, BG, picture);\n" +
+        "    }\n" +
+        "    function syncShadowSheet() {\n" +
+        "      if (!shadowSheet) return;\n" +
+        "      var root = d.documentElement;\n" +
+        "      shadowSheet.disabled = !(state.active && root && root.hasAttribute(ATTR));\n" +
+        "    }\n" +
+        "    function adoptSheet(root) {\n" +
+        "      try {\n" +
+        "        var list = root.adoptedStyleSheets;\n" +
+        "        if (list.indexOf(shadowSheet) < 0) root.adoptedStyleSheets = list.concat([shadowSheet]);\n" +
+        "      } catch (e) { /* old engine */ }\n" +
+        "    }\n" +
+        "    function watchShadowRoot(root) {\n" +
+        "      if (!root) return;\n" +
+        "      if (!root.__amoledDark) {\n" +
+        "        if (!shadowSheet) {\n" +
+        "          try {\n" +
+        "            shadowSheet = new CSSStyleSheet();\n" +
+        "            shadowSheet.replaceSync(buildShadowCss());\n" +
+        "          } catch (e) { return; }\n" +
+        "          syncShadowSheet();\n" +
+        "        }\n" +
+        "        root.__amoledDark = true;\n" +
+        "        shadowRoots.push(root);\n" +
+        "        if (w.MutationObserver) {\n" +
+        "          new MutationObserver(function (records) {\n" +
+        "            adoptSheet(root);\n" +
+        "            ensureShadowFilter(root);\n" +
+        "            onMutations(records);\n" +
+        "          }).observe(root, { childList: true, subtree: true, attributes: true,\n" +
+        "            attributeFilter: ['src', 'srcset', 'class'] });\n" +
+        "        }\n" +
+        "        root.addEventListener('load', onLoadCapture, true);\n" +
+        "        ensureShadowFilter(root);\n" +
+        "        var kids = root.children;\n" +
+        "        for (var i = 0; i < kids.length; i++) enqueue(kids[i], true);\n" +
+        "      }\n" +
+        "      adoptSheet(root);\n" +
+        "    }\n" +
+        "    function shadowRootOf(el) {\n" +
+        "      return el.shadowRoot || (hostRoots && hostRoots.get(el)) || null;\n" +
         "    }\n" +
         "    function checkElement(el) {\n" +
         "      if (!el.isConnected) return;\n" +
+        "      var sr = shadowRootOf(el);\n" +
+        "      if (sr) watchShadowRoot(sr);\n" +
         "      if (el.tagName === 'IMG') {\n" +
         "        classifyImage(el);\n" +
         "        return;\n" +
@@ -389,6 +460,7 @@ final class WebAssets {
         "      }\n" +
         "      ensureStyle();\n" +
         "      if (!root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');\n" +
+        "      syncShadowSheet();\n" +
         "      if (!observer && w.MutationObserver) {\n" +
         "        observer = new MutationObserver(onMutations);\n" +
         "        observer.observe(root, { childList: true, subtree: true, attributes: true,\n" +
@@ -414,12 +486,27 @@ final class WebAssets {
         "      w.removeEventListener('resize', scheduleBlocks);\n" +
         "      var root = d.documentElement;\n" +
         "      if (root) { root.removeAttribute(ATTR); root.removeAttribute(NATIVE); root.removeAttribute(TALL); }\n" +
+        "      syncShadowSheet();\n" +
         "      if (sheet) {\n" +
         "        d.adoptedStyleSheets = d.adoptedStyleSheets.filter(function (s) { return s !== sheet; });\n" +
         "      }\n" +
         "      if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);\n" +
         "      var svg = d.getElementById(SVG_ID);\n" +
         "      if (svg && svg.parentNode) svg.parentNode.removeChild(svg);\n" +
+        "    }\n" +
+        "    var Proto = w.Element && w.Element.prototype;\n" +
+        "    if (Proto && Proto.attachShadow && !Proto.attachShadow.__amoledDark) {\n" +
+        "      var attachShadow = Proto.attachShadow;\n" +
+        "      var patched = function () {\n" +
+        "        var root = attachShadow.apply(this, arguments);\n" +
+        "        try {\n" +
+        "          if (hostRoots) hostRoots.set(this, root);\n" +
+        "          if (state.active) watchShadowRoot(root);\n" +
+        "        } catch (e) { /* never break the component */ }\n" +
+        "        return root;\n" +
+        "      };\n" +
+        "      patched.__amoledDark = true;\n" +
+        "      Proto.attachShadow = patched;\n" +
         "    }\n" +
         "    w.__amoledDark = { on: on, off: off };\n" +
         "    on();\n" +

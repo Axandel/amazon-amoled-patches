@@ -114,15 +114,11 @@
       'embed',
       'object',
       'svg image',
-      '[' + BG + ']',
-      '[style*="background-image"]',
-      '[style*="background:url"]',
-      '[style*="background: url"]'
+      '[' + BG + ']'
     ];
     // Inside an element that is already inverted twice, these must not be inverted again.
     var INNER = [
-      'img', 'picture', 'video', 'canvas', 'embed', 'object', 'svg image', '[' + BG + ']',
-      '[style*="background-image"]', '[style*="background:url"]', '[style*="background: url"]'
+      'img', 'picture', 'video', 'canvas', 'embed', 'object', 'svg image', '[' + BG + ']'
     ].concat(KEEP);
     var MEDIA_TAGS = { IMG: 1, PICTURE: 1, VIDEO: 1, CANVAS: 1, EMBED: 1, OBJECT: 1, SVG: 1,
       svg: 1, IFRAME: 1 };
@@ -165,7 +161,19 @@
       ].join('\n');
     }
 
+    function buildShadowCss() {
+      var containers = KEEP.concat(MEDIA).join(',');
+      return [
+        MEDIA.join(',') + '{filter:' + INV + '!important;mix-blend-mode:normal!important}',
+        KEEP.join(',') + '{filter:' + INV + '!important}',
+        ':is(' + containers + ') :is(' + INNER.join(',') + '){filter:none!important}'
+      ].join('\n');
+    }
+
     var state = { active: false };
+    var shadowSheet = null;
+    var shadowRoots = [];
+    var hostRoots = w.WeakMap ? new WeakMap() : null;
     var sheet = null;      // constructable stylesheet (not subject to CSP style-src)
     var styleEl = null;    // fallback <style> element
     var observer = null;
@@ -184,6 +192,10 @@
       if (d.getElementById(SVG_ID)) return;
       var holder = d.body || d.documentElement;
       if (!holder) return;
+      holder.appendChild(makeFilterSvg());
+    }
+
+    function makeFilterSvg() {
       var svg = d.createElementNS(SVG_NS, 'svg');
       svg.setAttribute('id', SVG_ID);
       svg.setAttribute('aria-hidden', 'true');
@@ -215,7 +227,14 @@
         });
         svg.appendChild(filter);
       });
-      holder.appendChild(svg);
+      return svg;
+    }
+
+    // A filter reference inside a shadow tree only finds filters of that tree.
+    function ensureShadowFilter(root) {
+      try {
+        if (!root.querySelector('#' + SVG_ID)) root.appendChild(makeFilterSvg());
+      } catch (e) { /* closed or detached */ }
     }
 
     function ensureStyle() {
@@ -277,24 +296,39 @@
         root.removeAttribute(NATIVE);
         root.setAttribute(ATTR, '');
       }
+      syncShadowSheet();
     }
 
     // Elements without a size yet (hidden carousel slides, images not laid out) are looked at
     // again once they get one.
     function watchSize(el) {
+      if (el.__amoledWatched) return;
       if (!sizeObserver) {
         if (!w.ResizeObserver) return;
         sizeObserver = new ResizeObserver(function (entries) {
           for (var i = 0; i < entries.length; i++) {
+            var t = entries[i].target;
             var r = entries[i].contentRect;
-            if (r.width > 0 && r.height > 0) {
-              sizeObserver.unobserve(entries[i].target);
-              enqueue(entries[i].target, false);
+            if (t.tagName === 'IMG') {
+              t.removeAttribute(SEEN);
+              enqueue(t, false);
+            } else if (r.width > 0 && r.height > 0) {
+              sizeObserver.unobserve(t);
+              t.__amoledWatched = false;
+              enqueue(t, false);
             }
           }
         });
       }
+      el.__amoledWatched = true;
       sizeObserver.observe(el);
+    }
+
+    // Layout size, which transforms (entrance animations, carousel zoom) do not change.
+    function layoutSize(el) {
+      if (typeof el.offsetWidth === 'number') return Math.max(el.offsetWidth, el.offsetHeight);
+      var r = el.getBoundingClientRect();
+      return Math.max(r.width, r.height);
     }
 
     function setFlag(el, attr, on) {
@@ -312,8 +346,8 @@
       var src = img.currentSrc || img.src || '';
       if (img.__amoledSrc === src && img.hasAttribute(SEEN)) return;
       var svg = /\.svg([?#]|$)/i.test(src) || /^data:image\/svg/i.test(src);
-      var r = img.getBoundingClientRect();
-      var shown = Math.max(r.width, r.height);
+      var shown = layoutSize(img);
+      watchSize(img);
       var natural = Math.max(img.naturalWidth || 0, img.naturalHeight || 0);
       var icon;
       if (/\/images\/I\//.test(src)) {
@@ -323,10 +357,8 @@
         icon = shown <= (svg ? 64 : 40) || (natural >= 8 && natural <= 48 && shown <= 96);
       } else if (natural > 0 || svg) {
         icon = svg || (natural >= 8 && natural <= 40);
-        watchSize(img);
       } else {
         // Not loaded and not laid out: decided on load (see the load listener) or resize.
-        watchSize(img);
         return;
       }
       img.__amoledSrc = src;
@@ -343,18 +375,68 @@
         setFlag(el, BG, false);
         return;
       }
-      var r = el.getBoundingClientRect();
-      if (!r.width || !r.height) {
+      var width = typeof el.offsetWidth === 'number' ? el.offsetWidth : el.getBoundingClientRect().width;
+      var height = typeof el.offsetHeight === 'number' ? el.offsetHeight : el.getBoundingClientRect().height;
+      if (!width || !height) {
         watchSize(el);
         return;
       }
-      var shown = Math.max(r.width, r.height);
-      var picture = shown > 40 && r.height <= 900 && el.getElementsByTagName('*').length <= 40;
+      var text = (el.textContent || '').replace(/\s+/g, '');
+      var picture = Math.max(width, height) > 40 && height <= 900 &&
+        el.getElementsByTagName('*').length <= 40 && text.length <= 60;
       setFlag(el, BG, picture);
+    }
+
+    function syncShadowSheet() {
+      if (!shadowSheet) return;
+      var root = d.documentElement;
+      shadowSheet.disabled = !(state.active && root && root.hasAttribute(ATTR));
+    }
+
+    function adoptSheet(root) {
+      try {
+        var list = root.adoptedStyleSheets;
+        // Components often replace their adopted sheets after attaching the root.
+        if (list.indexOf(shadowSheet) < 0) root.adoptedStyleSheets = list.concat([shadowSheet]);
+      } catch (e) { /* old engine */ }
+    }
+
+    function watchShadowRoot(root) {
+      if (!root) return;
+      if (!root.__amoledDark) {
+        if (!shadowSheet) {
+          try {
+            shadowSheet = new CSSStyleSheet();
+            shadowSheet.replaceSync(buildShadowCss());
+          } catch (e) { return; }
+          syncShadowSheet();
+        }
+        root.__amoledDark = true;
+        shadowRoots.push(root);
+        if (w.MutationObserver) {
+          new MutationObserver(function (records) {
+            adoptSheet(root);
+            ensureShadowFilter(root);
+            onMutations(records);
+          }).observe(root, { childList: true, subtree: true, attributes: true,
+            attributeFilter: ['src', 'srcset', 'class'] });
+        }
+        root.addEventListener('load', onLoadCapture, true);
+        ensureShadowFilter(root);
+        var kids = root.children;
+        for (var i = 0; i < kids.length; i++) enqueue(kids[i], true);
+      }
+      adoptSheet(root);
+    }
+
+    function shadowRootOf(el) {
+      return el.shadowRoot || (hostRoots && hostRoots.get(el)) || null;
     }
 
     function checkElement(el) {
       if (!el.isConnected) return;
+      var sr = shadowRootOf(el);
+      if (sr) watchShadowRoot(sr);
       if (el.tagName === 'IMG') {
         classifyImage(el);
         return;
@@ -370,6 +452,7 @@
         var all = node.getElementsByTagName('*');
         for (var i = 0; i < all.length; i++) queue.push(all[i]);
       }
+      // Elements in a shadow tree are reached through their host (see checkElement).
       schedule();
     }
 
@@ -483,6 +566,7 @@
       }
       ensureStyle();
       if (!root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');
+      syncShadowSheet();
       if (!observer && w.MutationObserver) {
         observer = new MutationObserver(onMutations);
         observer.observe(root, { childList: true, subtree: true, attributes: true,
@@ -509,12 +593,28 @@
       w.removeEventListener('resize', scheduleBlocks);
       var root = d.documentElement;
       if (root) { root.removeAttribute(ATTR); root.removeAttribute(NATIVE); root.removeAttribute(TALL); }
+      syncShadowSheet();
       if (sheet) {
         d.adoptedStyleSheets = d.adoptedStyleSheets.filter(function (s) { return s !== sheet; });
       }
       if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
       var svg = d.getElementById(SVG_ID);
       if (svg && svg.parentNode) svg.parentNode.removeChild(svg);
+    }
+
+    var Proto = w.Element && w.Element.prototype;
+    if (Proto && Proto.attachShadow && !Proto.attachShadow.__amoledDark) {
+      var attachShadow = Proto.attachShadow;
+      var patched = function () {
+        var root = attachShadow.apply(this, arguments);
+        try {
+          if (hostRoots) hostRoots.set(this, root);
+          if (state.active) watchShadowRoot(root);
+        } catch (e) { /* never break the component */ }
+        return root;
+      };
+      patched.__amoledDark = true;
+      Proto.attachShadow = patched;
     }
 
     w.__amoledDark = { on: on, off: off };
