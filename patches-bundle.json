@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-03T09:24:03",
-  "description": "## [1.1.1](https://github.com/Axandel/amazon-amoled-patches/compare/v1.1.0...v1.1.1) (2026-12-03)",
-  "download_url": "https://github.com/Axandel/amazon-amoled-patches/releases/download/v1.1.1/patches-1.1.1.mpp",
+  "created_at": "2026-12-03T12:57:52",
+  "description": "## [1.1.2](https://github.com/Axandel/axandel-patches/compare/v1.1.1...v1.1.2) (2026-12-03)\n\n### 🐛 Bug Fixes\n\n* Amazon AMOLED theme no longer alters product photos ([47d19de](https://github.com/Axandel/axandel-patches/commit/47d19de5ce760f2136e43ce33217e5fbb757bd23))",
+  "download_url": "https://github.com/Axandel/axandel-patches/releases/download/v1.1.2/patches-1.1.2.mpp",
   "signature_download_url": "",
-  "version": "1.1.1"
+  "version": "1.1.2"
 }

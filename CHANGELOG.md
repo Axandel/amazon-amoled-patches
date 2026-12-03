@@ -1,3 +1,9 @@
+## [1.1.2](https://github.com/Axandel/axandel-patches/compare/v1.1.1...v1.1.2) (2026-12-03)
+
+### 🐛 Bug Fixes
+
+* Amazon AMOLED theme no longer alters product photos ([47d19de](https://github.com/Axandel/axandel-patches/commit/47d19de5ce760f2136e43ce33217e5fbb757bd23))
+
 ## [1.1.1](https://github.com/Axandel/amazon-amoled-patches/compare/v1.1.0...v1.1.1) (2026-12-03)
 
 ## [1.1.0](https://github.com/Axandel/amazon-amoled-patches/compare/v1.0.0...v1.1.0) (2026-12-03)
