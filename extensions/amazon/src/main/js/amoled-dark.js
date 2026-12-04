@@ -58,6 +58,10 @@
     // On an iframe element: the page inside is dark by itself, show it as it is.
     var FRAME_DARK = 'data-amoled-frame-dark';
     var MESSAGE_KEY = '__amoledDark';
+    var KEEP_ATTR = 'data-amoled-keep';
+    // Amazon's own marker for blocks that keep their original look in its dark mode (home page
+    // cards with product tiles): shown as they are, like banners, when not page-sized.
+    var AMAZON_KEEP_CLASS = 'aok-sf-theme-mode-reset';
     var SVG_NS = 'http://www.w3.org/2000/svg';
 
     // For every pixel, out = x - min(r,g,b) + (1 - max(r,g,b)). White becomes pure black,
@@ -497,23 +501,46 @@
     // Photos, banners and kept buttons must end up with an even number of inversions (shown as
     // served). The CSS gets this right in ordinary pages; this checks what is really applied,
     // so nesting the CSS cannot see (shadow trees, the page's own filters) is corrected too.
-    function fixParity(el) {
-      var root = d.documentElement;
-      if (!root || !root.hasAttribute(ATTR)) {
-        if (el.hasAttribute(FIX)) { el.removeAttribute(FIX); inversionGeneration++; }
-        return;
-      }
-      var self = invertsSelf(el);
-      // In an embedded page with our attribute, the page around inverts us once.
-      var count = (self ? 1 : 0) + (inFrame ? 1 : 0);
+    function countInversions(el) {
+      var count = (invertsSelf(el) ? 1 : 0) + (inFrame ? 1 : 0);
       for (var n = renderedParent(el); n && n.nodeType === 1; n = renderedParent(n)) {
         if (invertsSelf(n)) count++;
       }
-      if (count % 2 === 0) return;
-      var current = el.getAttribute(FIX);
-      if (current !== null) el.removeAttribute(FIX);
-      else el.setAttribute(FIX, self ? 'none' : 'inv');
+      return count;
+    }
+
+    function setInlineFilter(el, value) {
+      if (value) {
+        el.style.setProperty('filter', value, 'important');
+        el.__amoledInline = value;
+        el.setAttribute(FIX, value === 'none' ? 'none' : 'inv');
+      } else {
+        if (el.__amoledInline) el.style.removeProperty('filter');
+        el.__amoledInline = null;
+        el.removeAttribute(FIX);
+      }
       inversionGeneration++;
+    }
+
+    // Photos, banners and kept buttons must end up with an even number of inversions (shown as
+    // served). The CSS gets this right in ordinary pages; this checks what is really applied, so
+    // nesting the CSS cannot see (shadow trees, the page's own filters) and page rules that beat
+    // ours are corrected too. The correction goes in the element's own style with !important,
+    // which no stylesheet rule can override.
+    function fixParity(el) {
+      var root = d.documentElement;
+      if (!root || !root.hasAttribute(ATTR)) {
+        if (el.hasAttribute(FIX) || el.__amoledInline) setInlineFilter(el, null);
+        return;
+      }
+      if (countInversions(el) % 2 === 0) return;
+      var hadFix = !!el.__amoledInline || el.hasAttribute(FIX);
+      if (hadFix) {
+        // Our earlier correction no longer fits: start again from the page's own state.
+        setInlineFilter(el, null);
+        if (countInversions(el) % 2 === 0) return;
+      }
+      setInlineFilter(el, invertsSelf(el) ? 'none' : INV);
       // What is inside counts this element too: check it again.
       if (el.firstElementChild) enqueue(el, true);
     }
@@ -523,7 +550,10 @@
     // first, then swaps in the real photo.
     function classifyImage(img) {
       var src = img.currentSrc || img.src || '';
-      if (img.__amoledSrc === src && img.hasAttribute(SEEN)) return;
+      if (img.__amoledSrc === src && img.hasAttribute(SEEN)) {
+        if (!img.hasAttribute(ICON)) fixParity(img);
+        return;
+      }
       var svg = /\.svg([?#]|$)/i.test(src) || /^data:image\/svg/i.test(src);
       var shown = layoutSize(img);
       watchSize(img);
@@ -544,7 +574,7 @@
       setFlag(img, SEEN, true);
       setFlag(img, ICON, icon);
       if (!icon) fixParity(img);
-      else if (img.hasAttribute(FIX)) { img.removeAttribute(FIX); inversionGeneration++; }
+      else if (img.hasAttribute(FIX) || img.__amoledInline) setInlineFilter(img, null);
     }
 
     // Banners and photos drawn as CSS background images, from a stylesheet class rather
@@ -566,7 +596,7 @@
       var picture = Math.max(width, height) > 40 && height <= 900 &&
         el.getElementsByTagName('*').length <= 40 && text.length <= 60;
       if (setFlag(el, BG, picture) && el.firstElementChild) enqueue(el, true);
-      if (picture) fixParity(el);
+      if (picture || el.__amoledInline) fixParity(el);
     }
 
     function syncShadowSheet() {
@@ -601,7 +631,7 @@
             ensureShadowFilter(root);
             onMutations(records);
           }).observe(root, { childList: true, subtree: true, attributes: true,
-            attributeFilter: ['src', 'srcset', 'class'] });
+            attributeFilter: ['src', 'srcset', 'class', 'style'] });
         }
         root.addEventListener('load', onLoadCapture, true);
         ensureShadowFilter(root);
@@ -627,6 +657,10 @@
       if (el.namespaceURI === SVG_NS) {
         if (el.localName === 'image') fixParity(el);
         return;
+      }
+      if (el.classList && el.classList.contains(AMAZON_KEEP_CLASS)) {
+        var big = el.offsetHeight > 1200 || el.offsetWidth > w.innerWidth * 1.2;
+        if (setFlag(el, KEEP_ATTR, !big) && el.firstElementChild) enqueue(el, true);
       }
       var tag = el.tagName;
       if (tag === 'IFRAME' || tag === 'FRAME') {
@@ -731,6 +765,8 @@
         var rec = records[i];
         if (rec.type === 'childList') {
           for (var j = 0; j < rec.addedNodes.length; j++) enqueue(rec.addedNodes[j], true);
+        } else if (rec.attributeName === 'style') {
+          if (rec.target.__amoledInline) enqueue(rec.target, false);
         } else {
           var t = rec.target;
           // A class change can show a background on the element or on a few children.
@@ -780,11 +816,15 @@
       if (!observer && w.MutationObserver) {
         observer = new MutationObserver(onMutations);
         observer.observe(root, { childList: true, subtree: true, attributes: true,
-          attributeFilter: ['src', 'srcset', 'class'] });
+          attributeFilter: ['src', 'srcset', 'class', 'style'] });
         d.addEventListener('load', onLoadCapture, true);
         w.addEventListener('resize', scheduleBlocks);
       }
       var ready = function () { checkNativeDark(); enqueue(root, true); layoutBlocks(); };
+      // Page styles can arrive late and change what applies: check everything again a few times.
+      [1500, 4000, 8000, 15000].forEach(function (delay) {
+        setTimeout(function () { if (state.active && d.documentElement) enqueue(d.documentElement, true); }, delay);
+      });
       if (d.readyState === 'loading') {
         d.addEventListener('DOMContentLoaded', ready, { once: true });
       } else {

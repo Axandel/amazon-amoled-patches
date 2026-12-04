@@ -25,6 +25,8 @@ internal const val WEB_VIEW_CLIENT = "Landroid/webkit/WebViewClient;"
 internal const val APPLICATION = "Landroid/app/Application;"
 private const val APP_COMPAT_DELEGATE = "Landroidx/appcompat/app/AppCompatDelegate;"
 private const val REACT_BACKGROUND = "Lcom/facebook/react/uimanager/drawable/CSSBackgroundDrawable;"
+private const val LINEAR_GRADIENT_VIEW = "Lcom/BV/LinearGradient/LinearGradientView;"
+private const val REACT_IMAGE_MANAGER = "Lcom/facebook/react/views/image/ReactImageManager;"
 
 internal val log: Logger = Logger.getLogger("AmazonAmoled")
 
@@ -326,13 +328,40 @@ val amoledThemePatch = patch(
             if (hookedReactColors < 2) {
                 log.warning("React Native background drawable not fully found: $hookedReactColors of 2 hooks.")
             }
+
+            // Full-screen react-native-linear-gradient views paint some screen backgrounds (the menu).
+            mutableClassDefByOrNull(LINEAR_GRADIENT_VIEW)?.findMethod("drawGradient", emptyList())
+                ?.takeIf { it.implementation != null && it.implementation!!.registerCount > 0 }?.let {
+                    it.addInstructions(
+                        0,
+                        """
+                            iget-object v0, p0, $LINEAR_GRADIENT_VIEW->mColors:[I
+                            invoke-static { v0 }, $EXTENSION_CLASS->reactGradientColors([I)V
+                        """,
+                    )
+                    hookedReactColors++
+                }
+
+            // Icons tinted through the Image tintColor prop (chevrons).
+            mutableClassDefByOrNull(REACT_IMAGE_MANAGER)
+                ?.findMethod("setTintColor", listOf("Lcom/facebook/react/views/image/ReactImageView;", "Ljava/lang/Integer;"))
+                ?.takeIf { it.implementation != null }?.let {
+                    it.addInstructions(
+                        0,
+                        """
+                            invoke-static/range { p1 .. p2 }, $EXTENSION_CLASS->reactTintColor(Landroid/view/View;Ljava/lang/Integer;)Ljava/lang/Integer;
+                            move-result-object p2
+                        """,
+                    )
+                    hookedReactColors++
+                }
         }
 
         // endregion
 
         log.info(
             "AMOLED dark theme: $hookedConstructors WebView constructor(s), " +
-                "React Native color hooks $hookedReactColors/2, " +
+                "React Native color hooks $hookedReactColors/4, " +
                 "night mode hook ${if (hookedNightMode) "installed" else "missing"}, " +
                 "$hookedCallbacks WebViewClient callback(s) in ${clientTypes.size} " +
                 "class(es), $hookedWebViews WebView class(es), application class ${applicationClass?.type}.",

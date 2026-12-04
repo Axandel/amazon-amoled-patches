@@ -11,6 +11,7 @@ import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.View;
 import android.webkit.WebView;
 
 /**
@@ -62,6 +63,38 @@ public final class AmoledTheme {
             return Colors.darkSurface(color);
         } catch (Throwable t) {
             return color;
+        }
+    }
+
+    /**
+     * Injected at the start of react-native-linear-gradient's LinearGradientView.drawGradient():
+     * full-screen gradients paint the background of some React Native screens (the menu).
+     * The colors are translated in place, like surfaces: light ones go dark, saturated ones
+     * stay. Running it again on translated colors changes nothing.
+     */
+    public static void reactGradientColors(int[] colors) {
+        try {
+            if (colors == null || !nativeDarkActive()) return;
+            for (int i = 0; i < colors.length; i++) {
+                if (Color.alpha(colors[i]) != 0) colors[i] = Colors.darkSurface(colors[i]);
+            }
+        } catch (Throwable ignored) {
+            // Leave the gradient as it is.
+        }
+    }
+
+    /**
+     * Injected at the start of ReactImageManager.setTintColor(view, Integer): React Native
+     * icons (chevrons, arrows) are often a template image tinted dark; the tint is translated
+     * like text, so dark icons become light.
+     */
+    public static Integer reactTintColor(View view, Integer tint) {
+        try {
+            if (tint == null || !nativeDarkActive()) return tint;
+            int mapped = NativeDarkener.foreground(tint);
+            return mapped == tint ? tint : Integer.valueOf(mapped);
+        } catch (Throwable t) {
+            return tint;
         }
     }
 

@@ -811,6 +811,11 @@ final class NativeDarkener {
         return new ColorStateList(finalStates, finalColors);
     }
 
+    /** Text color mapping, for hooks that set foreground colors (icon tints). */
+    static int foreground(int color) {
+        return map(color, false);
+    }
+
     private static int map(int color, boolean surface) {
         return surface ? Colors.darkSurface(color) : Colors.lightForeground(color);
     }
