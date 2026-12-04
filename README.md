@@ -16,7 +16,7 @@ Ajoute l'URL de ce dépôt comme source dans Morphe Manager : `https://github.co
 ## 🩹 Liste des patches
 
 <!-- PATCHES_START EXPANDED -->
-> **[v1.1.8](https://github.com/Axandel/axandel-patches/releases/tag/v1.1.8)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**4 patches** across **4 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.2.0](https://github.com/Axandel/axandel-patches/releases/tag/v1.2.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**4 patches** across **4 apps**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|

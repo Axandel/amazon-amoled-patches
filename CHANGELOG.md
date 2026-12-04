@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/Axandel/axandel-patches/compare/v1.1.8...v1.2.0) (2026-12-04)
+
+### ✨ New Features
+
+* Amazon diagnostic mode option ([66d97bd](https://github.com/Axandel/axandel-patches/commit/66d97bd8820c316303f606fbac8a07adbc0b69b9))
+
 ## [1.1.8](https://github.com/Axandel/axandel-patches/compare/v1.1.7...v1.1.8) (2026-12-04)
 
 ### 🐛 Bug Fixes
