@@ -22,6 +22,11 @@
  * everything past that limit would not be drawn. In that case the filter is put on blocks of
  * the page small enough to fit instead.
  *
+ * Embedded pages (iframes) are drawn inside the inverted page, so they are inverted with it.
+ * The script also runs in them (document-start scripts reach every frame): there it asks the
+ * page around whether it is inverted and, if so, puts photos and kept buttons back the same way,
+ * without a filter of its own. An embedded page that is dark by itself is shown as it is.
+ *
  * Called as: (function () {...})()
  * Safe to run many times on the same document: later runs only switch it back on.
  */
@@ -29,9 +34,8 @@
   try {
     var w = window;
     var d = document;
-    // Sub-frames are drawn inside the inverted top document already: inverting them
-    // again would make them light.
-    if (w.top !== w) return;
+    var inFrame;
+    try { inFrame = w.top !== w; } catch (e) { inFrame = true; }
     if (w.__amoledDark) {
       w.__amoledDark.on();
       return;
@@ -51,6 +55,9 @@
     // Set when the inversions really applied above a photo do not add up (shadow trees, the
     // page's own filters...): "inv" adds one, "none" removes this element's own.
     var FIX = 'data-amoled-fix';
+    // On an iframe element: the page inside is dark by itself, show it as it is.
+    var FRAME_DARK = 'data-amoled-frame-dark';
+    var MESSAGE_KEY = '__amoledDark';
     var SVG_NS = 'http://www.w3.org/2000/svg';
 
     // For every pixel, out = x - min(r,g,b) + (1 - max(r,g,b)). White becomes pure black,
@@ -117,11 +124,13 @@
       'embed',
       'object',
       'svg image',
-      '[' + BG + ']'
+      '[' + BG + ']',
+      '[' + FRAME_DARK + ']'
     ];
     // Inside an element that is already inverted twice, these must not be inverted again.
     var INNER = [
-      'img', 'picture', 'video', 'canvas', 'embed', 'object', 'svg image', '[' + BG + ']'
+      'img', 'picture', 'video', 'canvas', 'embed', 'object', 'svg image', '[' + BG + ']',
+      '[' + FRAME_DARK + ']'
     ].concat(KEEP);
     var MEDIA_TAGS = { IMG: 1, PICTURE: 1, VIDEO: 1, CANVAS: 1, EMBED: 1, OBJECT: 1, SVG: 1,
       svg: 1, IFRAME: 1 };
@@ -139,14 +148,17 @@
     function buildCss() {
       var containers = KEEP.concat(MEDIA).join(',');
       var tall = 'html[' + ATTR + '][' + TALL + '] ';
-      return [
+      // In an embedded page the page around does the inverting: no filter of its own.
+      var root = inFrame ? ['html[' + ATTR + ']{color-scheme:only light!important}'] : [
         // Invert everything. The root element is the one place where a filter does not
         // break position:fixed (sticky "Add to cart" bars, headers, bottom sheets). The page
         // and body backgrounds become transparent: inverted white is black anyway, and any
         // area the filter does not draw then shows the WebView's black background.
         'html[' + ATTR + ']{filter:' + ROOT_INV + '!important;background-color:transparent!important;' +
           'background-image:none!important;color-scheme:only light!important}',
-        'html[' + ATTR + '] body{background-color:transparent!important;background-image:none!important}',
+        'html[' + ATTR + '] body{background-color:transparent!important;background-image:none!important}'
+      ];
+      return root.concat([
         // Re-invert photos and media: they come back exactly as served, untouched. Amazon
         // blends product photos into their light gray tile (multiply); against the dark tile
         // that blend would lift their shadows, so it is turned off.
@@ -169,7 +181,7 @@
         'html[' + ATTR + '] ::selection{background:#ffd814!important;color:#000!important}',
         // Pages that are already dark get a pure black background instead of the inversion.
         'html[' + NATIVE + '],html[' + NATIVE + '] body{background-color:#000!important}'
-      ].join('\n');
+      ]).join('\n');
     }
 
     function buildShadowCss() {
@@ -184,12 +196,17 @@
     }
 
     var state = { active: false };
+    // Embedded page: is the page around inverting it (until told otherwise, assume it is), and
+    // is this page dark by itself.
+    var frameInverted = true;
+    var frameDark = false;
     var shadowSheet = null;
     var shadowRoots = [];
     var hostRoots = w.WeakMap ? new WeakMap() : null;
     var sheet = null;      // constructable stylesheet (not subject to CSP style-src)
     var styleEl = null;    // fallback <style> element
     var observer = null;
+    var messaging = false;
     var sizeObserver = null;
     var pending = false;
     var queue = [];
@@ -306,6 +323,15 @@
       var l = luminance(getComputedStyle(body).backgroundColor);
       if (l === null) l = luminance(getComputedStyle(root).backgroundColor);
       setStyleDisabled(false);
+      if (inFrame) {
+        var dark = l !== null && l < 0.3;
+        if (dark !== frameDark) {
+          frameDark = dark;
+          postToParent(dark ? 'dark-frame' : 'light-frame');
+        }
+        applyFrameState();
+        return;
+      }
       if (l !== null && l < 0.3) {
         root.removeAttribute(ATTR);
         root.setAttribute(NATIVE, '');
@@ -314,7 +340,88 @@
         root.setAttribute(ATTR, '');
       }
       syncShadowSheet();
+      notifyFrames();
     }
+
+    // region Embedded pages.
+
+    function postToParent(message) {
+      try {
+        var data = {};
+        data[MESSAGE_KEY] = message;
+        w.parent.postMessage(data, '*');
+      } catch (e) { /* detached */ }
+    }
+
+    // In an embedded page: our attribute only while the page around inverts us.
+    function applyFrameState() {
+      var root = d.documentElement;
+      if (!root || !inFrame) return;
+      var on = state.active && frameInverted && !frameDark;
+      if (on !== root.hasAttribute(ATTR)) {
+        setFlag(root, ATTR, on);
+        syncShadowSheet();
+        enqueue(root, true);
+      }
+    }
+
+    function frames() {
+      var list = [];
+      var add = function (nodes) { for (var i = 0; i < nodes.length; i++) list.push(nodes[i]); };
+      add(d.getElementsByTagName('iframe'));
+      add(d.getElementsByTagName('frame'));
+      for (var r = 0; r < shadowRoots.length; r++) add(shadowRoots[r].querySelectorAll('iframe,frame'));
+      return list;
+    }
+
+    // Tells an embedded page whether it ends up inverted: our own filters and the page's
+    // above it, plus ours if we are embedded and inverted ourselves.
+    function sendFrameState(frame) {
+      try {
+        var root = d.documentElement;
+        var count = inFrame && root && root.hasAttribute(ATTR) ? 1 : 0;
+        for (var n = frame; n && n.nodeType === 1; n = renderedParent(n)) {
+          if (invertsSelf(n)) count++;
+        }
+        var data = {};
+        data[MESSAGE_KEY] = 'state';
+        data.inverted = count % 2 === 1;
+        frame.contentWindow.postMessage(data, '*');
+      } catch (e) { /* gone */ }
+    }
+
+    function notifyFrames() {
+      var list = frames();
+      for (var i = 0; i < list.length; i++) if (list[i].__amoledFrame) sendFrameState(list[i]);
+    }
+
+    function onMessage(e) {
+      var data = e.data;
+      if (!data || typeof data !== 'object' || !(MESSAGE_KEY in data)) return;
+      var message = data[MESSAGE_KEY];
+      if (message === 'state') {
+        if (inFrame && e.source === w.parent) {
+          frameInverted = !!data.inverted;
+          applyFrameState();
+        }
+        return;
+      }
+      // From one of our embedded pages: find its element.
+      var list = frames();
+      for (var i = 0; i < list.length; i++) {
+        var frame = list[i];
+        if (frame.contentWindow !== e.source) continue;
+        frame.__amoledFrame = true;
+        if (message === 'dark-frame' || message === 'light-frame') {
+          setFlag(frame, FRAME_DARK, message === 'dark-frame');
+          fixParity(frame);
+        }
+        sendFrameState(frame);
+        return;
+      }
+    }
+
+    // endregion
 
     // Elements without a size yet (hidden carousel slides, images not laid out) are looked at
     // again once they get one.
@@ -397,7 +504,8 @@
         return;
       }
       var self = invertsSelf(el);
-      var count = self ? 1 : 0;
+      // In an embedded page with our attribute, the page around inverts us once.
+      var count = (self ? 1 : 0) + (inFrame ? 1 : 0);
       for (var n = renderedParent(el); n && n.nodeType === 1; n = renderedParent(n)) {
         if (invertsSelf(n)) count++;
       }
@@ -521,6 +629,11 @@
         return;
       }
       var tag = el.tagName;
+      if (tag === 'IFRAME' || tag === 'FRAME') {
+        if (el.hasAttribute(FRAME_DARK)) fixParity(el);
+        if (el.__amoledFrame) sendFrameState(el);
+        return;
+      }
       if (tag === 'PICTURE' || tag === 'VIDEO' || tag === 'CANVAS' || tag === 'EMBED' ||
           tag === 'OBJECT' || (el.matches && el.matches(KEEP_SELECTOR))) {
         fixParity(el);
@@ -547,7 +660,7 @@
       var root = d.documentElement;
       if (!root) return;
       ensureStyle();
-      if (!root.hasAttribute(ATTR) && !root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');
+      if (!inFrame && !root.hasAttribute(ATTR) && !root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');
       var start = now();
       while (queueHead < queue.length) {
         var el = queue[queueHead++];
@@ -570,6 +683,7 @@
     }
 
     function isTallViewport() {
+      if (inFrame) return false;
       var dpr = w.devicePixelRatio || 1;
       var screenHeight = (w.screen && w.screen.height) || 0;
       return screenHeight > 0 && w.innerHeight > screenHeight * 1.25 && w.innerHeight * dpr > 3500;
@@ -629,6 +743,12 @@
 
     function onLoadCapture(e) {
       var t = e.target;
+      if (t && (t.tagName === 'IFRAME' || t.tagName === 'FRAME')) {
+        // A new page in the frame: it says hello again if the script runs there.
+        t.__amoledFrame = false;
+        t.removeAttribute(FRAME_DARK);
+        return;
+      }
       if (t && t.tagName === 'IMG') {
         t.removeAttribute(SEEN);
         enqueue(t, false);
@@ -649,8 +769,14 @@
         return;
       }
       ensureStyle();
-      if (!root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');
+      if (inFrame) applyFrameState();
+      else if (!root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');
       syncShadowSheet();
+      if (!messaging) {
+        messaging = true;
+        w.addEventListener('message', onMessage);
+        if (inFrame) postToParent('hello');
+      }
       if (!observer && w.MutationObserver) {
         observer = new MutationObserver(onMutations);
         observer.observe(root, { childList: true, subtree: true, attributes: true,

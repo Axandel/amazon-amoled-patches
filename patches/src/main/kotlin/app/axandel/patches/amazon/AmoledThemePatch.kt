@@ -12,6 +12,11 @@ import app.morphe.patcher.patch.mutableClassDefByOrNull
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.stringOption
 import app.morphe.patcher.util.returnEarly
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import java.util.logging.Logger
 
 private const val EXTENSION_CLASS = "Lapp/axandel/extension/amazon/AmoledTheme;"
@@ -178,6 +183,47 @@ val amoledThemePatch = patch(
 
         // endregion
 
+        // region WebView constructors: document-start script before the first page.
+
+        // Amazon loads some WebViews (the home page) before they are attached to a window: the
+        // script is registered as soon as each WebView exists, right after its parent constructor.
+        var hookedConstructors = 0
+        for (type in webViewTypes) {
+            val webViewClass = mutableClassDefBy(type)
+            val superType = webViewClass.superclass ?: continue
+            for (constructor in webViewClass.methods.filter { it.name == "<init>" }) {
+                val implementation = constructor.implementation ?: continue
+                val parameterWords = constructor.parameterTypes.sumOf { parameter ->
+                    val descriptor = parameter.toString()
+                    if (descriptor == "J" || descriptor == "D") 2 else 1
+                }
+                val thisRegister = implementation.registerCount - parameterWords - 1
+                val superCall = implementation.instructions.indexOfFirst { instruction ->
+                    val reference = (instruction as? ReferenceInstruction)?.reference as? MethodReference
+                        ?: return@indexOfFirst false
+                    if (reference.name != "<init>") return@indexOfFirst false
+                    if (reference.definingClass != superType && reference.definingClass != type) {
+                        return@indexOfFirst false
+                    }
+                    when (instruction.opcode) {
+                        Opcode.INVOKE_DIRECT ->
+                            (instruction as FiveRegisterInstruction).registerC == thisRegister
+                        Opcode.INVOKE_DIRECT_RANGE ->
+                            (instruction as RegisterRangeInstruction).startRegister == thisRegister
+                        else -> false
+                    }
+                }
+                if (superCall < 0) continue
+                constructor.addInstructions(
+                    superCall + 1,
+                    "invoke-static/range { p0 .. p0 }, $EXTENSION_CLASS->onWebViewCreated($WEB_VIEW)V",
+                )
+                hookedConstructors++
+            }
+        }
+
+        // endregion
+
         // region Application.onCreate(): app night mode and native screens.
 
         val applicationType = readApplicationClassType()
@@ -275,7 +321,8 @@ val amoledThemePatch = patch(
         // endregion
 
         log.info(
-            "AMOLED dark theme: React Native color hooks $hookedReactColors/2, " +
+            "AMOLED dark theme: $hookedConstructors WebView constructor(s), " +
+                "React Native color hooks $hookedReactColors/2, " +
                 "night mode hook ${if (hookedNightMode) "installed" else "missing"}, " +
                 "$hookedCallbacks WebViewClient callback(s) in ${clientTypes.size} " +
                 "class(es), $hookedWebViews WebView class(es), application class ${applicationClass?.type}.",

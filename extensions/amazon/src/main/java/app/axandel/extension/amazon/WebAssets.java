@@ -10,7 +10,8 @@ final class WebAssets {
         "  try {\n" +
         "    var w = window;\n" +
         "    var d = document;\n" +
-        "    if (w.top !== w) return;\n" +
+        "    var inFrame;\n" +
+        "    try { inFrame = w.top !== w; } catch (e) { inFrame = true; }\n" +
         "    if (w.__amoledDark) {\n" +
         "      w.__amoledDark.on();\n" +
         "      return;\n" +
@@ -27,6 +28,8 @@ final class WebAssets {
         "    var TALL = 'data-amoled-tall';\n" +
         "    var SPLIT = 'data-amoled-split';\n" +
         "    var FIX = 'data-amoled-fix';\n" +
+        "    var FRAME_DARK = 'data-amoled-frame-dark';\n" +
+        "    var MESSAGE_KEY = '__amoledDark';\n" +
         "    var SVG_NS = 'http://www.w3.org/2000/svg';\n" +
         "    var INV = 'url(#' + FILTER_ID + ')';\n" +
         "    var ROOT_INV = 'url(#' + ROOT_FILTER_ID + ')';\n" +
@@ -74,10 +77,12 @@ final class WebAssets {
         "      'embed',\n" +
         "      'object',\n" +
         "      'svg image',\n" +
-        "      '[' + BG + ']'\n" +
+        "      '[' + BG + ']',\n" +
+        "      '[' + FRAME_DARK + ']'\n" +
         "    ];\n" +
         "    var INNER = [\n" +
-        "      'img', 'picture', 'video', 'canvas', 'embed', 'object', 'svg image', '[' + BG + ']'\n" +
+        "      'img', 'picture', 'video', 'canvas', 'embed', 'object', 'svg image', '[' + BG + ']',\n" +
+        "      '[' + FRAME_DARK + ']'\n" +
         "    ].concat(KEEP);\n" +
         "    var MEDIA_TAGS = { IMG: 1, PICTURE: 1, VIDEO: 1, CANVAS: 1, EMBED: 1, OBJECT: 1, SVG: 1,\n" +
         "      svg: 1, IFRAME: 1 };\n" +
@@ -91,10 +96,12 @@ final class WebAssets {
         "    function buildCss() {\n" +
         "      var containers = KEEP.concat(MEDIA).join(',');\n" +
         "      var tall = 'html[' + ATTR + '][' + TALL + '] ';\n" +
-        "      return [\n" +
+        "      var root = inFrame ? ['html[' + ATTR + ']{color-scheme:only light!important}'] : [\n" +
         "        'html[' + ATTR + ']{filter:' + ROOT_INV + '!important;background-color:transparent!important;' +\n" +
         "          'background-image:none!important;color-scheme:only light!important}',\n" +
-        "        'html[' + ATTR + '] body{background-color:transparent!important;background-image:none!important}',\n" +
+        "        'html[' + ATTR + '] body{background-color:transparent!important;background-image:none!important}'\n" +
+        "      ];\n" +
+        "      return root.concat([\n" +
         "        prefix(MEDIA) + '{filter:' + INV + '!important;mix-blend-mode:normal!important}',\n" +
         "        prefix(KEEP) + '{filter:' + INV + '!important}',\n" +
         "        'html[' + ATTR + '] :is(' + containers + ') :is(' + INNER.join(',') + '){filter:none!important}',\n" +
@@ -107,7 +114,7 @@ final class WebAssets {
         "        'html[' + ATTR + '] ' + fixSelector('none') + '{filter:none!important}',\n" +
         "        'html[' + ATTR + '] ::selection{background:#ffd814!important;color:#000!important}',\n" +
         "        'html[' + NATIVE + '],html[' + NATIVE + '] body{background-color:#000!important}'\n" +
-        "      ].join('\\n');\n" +
+        "      ]).join('\\n');\n" +
         "    }\n" +
         "    function buildShadowCss() {\n" +
         "      var containers = KEEP.concat(MEDIA).join(',');\n" +
@@ -120,12 +127,15 @@ final class WebAssets {
         "      ].join('\\n');\n" +
         "    }\n" +
         "    var state = { active: false };\n" +
+        "    var frameInverted = true;\n" +
+        "    var frameDark = false;\n" +
         "    var shadowSheet = null;\n" +
         "    var shadowRoots = [];\n" +
         "    var hostRoots = w.WeakMap ? new WeakMap() : null;\n" +
         "    var sheet = null;      // constructable stylesheet (not subject to CSP style-src)\n" +
         "    var styleEl = null;    // fallback <style> element\n" +
         "    var observer = null;\n" +
+        "    var messaging = false;\n" +
         "    var sizeObserver = null;\n" +
         "    var pending = false;\n" +
         "    var queue = [];\n" +
@@ -231,6 +241,15 @@ final class WebAssets {
         "      var l = luminance(getComputedStyle(body).backgroundColor);\n" +
         "      if (l === null) l = luminance(getComputedStyle(root).backgroundColor);\n" +
         "      setStyleDisabled(false);\n" +
+        "      if (inFrame) {\n" +
+        "        var dark = l !== null && l < 0.3;\n" +
+        "        if (dark !== frameDark) {\n" +
+        "          frameDark = dark;\n" +
+        "          postToParent(dark ? 'dark-frame' : 'light-frame');\n" +
+        "        }\n" +
+        "        applyFrameState();\n" +
+        "        return;\n" +
+        "      }\n" +
         "      if (l !== null && l < 0.3) {\n" +
         "        root.removeAttribute(ATTR);\n" +
         "        root.setAttribute(NATIVE, '');\n" +
@@ -239,6 +258,73 @@ final class WebAssets {
         "        root.setAttribute(ATTR, '');\n" +
         "      }\n" +
         "      syncShadowSheet();\n" +
+        "      notifyFrames();\n" +
+        "    }\n" +
+        "    function postToParent(message) {\n" +
+        "      try {\n" +
+        "        var data = {};\n" +
+        "        data[MESSAGE_KEY] = message;\n" +
+        "        w.parent.postMessage(data, '*');\n" +
+        "      } catch (e) { /* detached */ }\n" +
+        "    }\n" +
+        "    function applyFrameState() {\n" +
+        "      var root = d.documentElement;\n" +
+        "      if (!root || !inFrame) return;\n" +
+        "      var on = state.active && frameInverted && !frameDark;\n" +
+        "      if (on !== root.hasAttribute(ATTR)) {\n" +
+        "        setFlag(root, ATTR, on);\n" +
+        "        syncShadowSheet();\n" +
+        "        enqueue(root, true);\n" +
+        "      }\n" +
+        "    }\n" +
+        "    function frames() {\n" +
+        "      var list = [];\n" +
+        "      var add = function (nodes) { for (var i = 0; i < nodes.length; i++) list.push(nodes[i]); };\n" +
+        "      add(d.getElementsByTagName('iframe'));\n" +
+        "      add(d.getElementsByTagName('frame'));\n" +
+        "      for (var r = 0; r < shadowRoots.length; r++) add(shadowRoots[r].querySelectorAll('iframe,frame'));\n" +
+        "      return list;\n" +
+        "    }\n" +
+        "    function sendFrameState(frame) {\n" +
+        "      try {\n" +
+        "        var root = d.documentElement;\n" +
+        "        var count = inFrame && root && root.hasAttribute(ATTR) ? 1 : 0;\n" +
+        "        for (var n = frame; n && n.nodeType === 1; n = renderedParent(n)) {\n" +
+        "          if (invertsSelf(n)) count++;\n" +
+        "        }\n" +
+        "        var data = {};\n" +
+        "        data[MESSAGE_KEY] = 'state';\n" +
+        "        data.inverted = count % 2 === 1;\n" +
+        "        frame.contentWindow.postMessage(data, '*');\n" +
+        "      } catch (e) { /* gone */ }\n" +
+        "    }\n" +
+        "    function notifyFrames() {\n" +
+        "      var list = frames();\n" +
+        "      for (var i = 0; i < list.length; i++) if (list[i].__amoledFrame) sendFrameState(list[i]);\n" +
+        "    }\n" +
+        "    function onMessage(e) {\n" +
+        "      var data = e.data;\n" +
+        "      if (!data || typeof data !== 'object' || !(MESSAGE_KEY in data)) return;\n" +
+        "      var message = data[MESSAGE_KEY];\n" +
+        "      if (message === 'state') {\n" +
+        "        if (inFrame && e.source === w.parent) {\n" +
+        "          frameInverted = !!data.inverted;\n" +
+        "          applyFrameState();\n" +
+        "        }\n" +
+        "        return;\n" +
+        "      }\n" +
+        "      var list = frames();\n" +
+        "      for (var i = 0; i < list.length; i++) {\n" +
+        "        var frame = list[i];\n" +
+        "        if (frame.contentWindow !== e.source) continue;\n" +
+        "        frame.__amoledFrame = true;\n" +
+        "        if (message === 'dark-frame' || message === 'light-frame') {\n" +
+        "          setFlag(frame, FRAME_DARK, message === 'dark-frame');\n" +
+        "          fixParity(frame);\n" +
+        "        }\n" +
+        "        sendFrameState(frame);\n" +
+        "        return;\n" +
+        "      }\n" +
         "    }\n" +
         "    function watchSize(el) {\n" +
         "      if (el.__amoledWatched) return;\n" +
@@ -308,7 +394,7 @@ final class WebAssets {
         "        return;\n" +
         "      }\n" +
         "      var self = invertsSelf(el);\n" +
-        "      var count = self ? 1 : 0;\n" +
+        "      var count = (self ? 1 : 0) + (inFrame ? 1 : 0);\n" +
         "      for (var n = renderedParent(el); n && n.nodeType === 1; n = renderedParent(n)) {\n" +
         "        if (invertsSelf(n)) count++;\n" +
         "      }\n" +
@@ -415,6 +501,11 @@ final class WebAssets {
         "        return;\n" +
         "      }\n" +
         "      var tag = el.tagName;\n" +
+        "      if (tag === 'IFRAME' || tag === 'FRAME') {\n" +
+        "        if (el.hasAttribute(FRAME_DARK)) fixParity(el);\n" +
+        "        if (el.__amoledFrame) sendFrameState(el);\n" +
+        "        return;\n" +
+        "      }\n" +
         "      if (tag === 'PICTURE' || tag === 'VIDEO' || tag === 'CANVAS' || tag === 'EMBED' ||\n" +
         "          tag === 'OBJECT' || (el.matches && el.matches(KEEP_SELECTOR))) {\n" +
         "        fixParity(el);\n" +
@@ -437,7 +528,7 @@ final class WebAssets {
         "      var root = d.documentElement;\n" +
         "      if (!root) return;\n" +
         "      ensureStyle();\n" +
-        "      if (!root.hasAttribute(ATTR) && !root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');\n" +
+        "      if (!inFrame && !root.hasAttribute(ATTR) && !root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');\n" +
         "      var start = now();\n" +
         "      while (queueHead < queue.length) {\n" +
         "        var el = queue[queueHead++];\n" +
@@ -458,6 +549,7 @@ final class WebAssets {
         "      else setTimeout(processQueue, 16);\n" +
         "    }\n" +
         "    function isTallViewport() {\n" +
+        "      if (inFrame) return false;\n" +
         "      var dpr = w.devicePixelRatio || 1;\n" +
         "      var screenHeight = (w.screen && w.screen.height) || 0;\n" +
         "      return screenHeight > 0 && w.innerHeight > screenHeight * 1.25 && w.innerHeight * dpr > 3500;\n" +
@@ -511,6 +603,11 @@ final class WebAssets {
         "    }\n" +
         "    function onLoadCapture(e) {\n" +
         "      var t = e.target;\n" +
+        "      if (t && (t.tagName === 'IFRAME' || t.tagName === 'FRAME')) {\n" +
+        "        t.__amoledFrame = false;\n" +
+        "        t.removeAttribute(FRAME_DARK);\n" +
+        "        return;\n" +
+        "      }\n" +
         "      if (t && t.tagName === 'IMG') {\n" +
         "        t.removeAttribute(SEEN);\n" +
         "        enqueue(t, false);\n" +
@@ -529,8 +626,14 @@ final class WebAssets {
         "        return;\n" +
         "      }\n" +
         "      ensureStyle();\n" +
-        "      if (!root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');\n" +
+        "      if (inFrame) applyFrameState();\n" +
+        "      else if (!root.hasAttribute(NATIVE)) root.setAttribute(ATTR, '');\n" +
         "      syncShadowSheet();\n" +
+        "      if (!messaging) {\n" +
+        "        messaging = true;\n" +
+        "        w.addEventListener('message', onMessage);\n" +
+        "        if (inFrame) postToParent('hello');\n" +
+        "      }\n" +
         "      if (!observer && w.MutationObserver) {\n" +
         "        observer = new MutationObserver(onMutations);\n" +
         "        observer.observe(root, { childList: true, subtree: true, attributes: true,\n" +

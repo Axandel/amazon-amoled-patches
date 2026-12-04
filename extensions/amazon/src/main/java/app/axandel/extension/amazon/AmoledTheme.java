@@ -114,6 +114,15 @@ public final class AmoledTheme {
     // region Hooks.
 
     /** Injected at the start of the app's Application.onCreate(). */
+    /** Injected right after the parent constructor of every WebView subclass of the app. */
+    public static void onWebViewCreated(WebView webView) {
+        try {
+            WebDarkener.prepareIfDark(webView);
+        } catch (Throwable t) {
+            Log.e(TAG, "onWebViewCreated", t);
+        }
+    }
+
     public static void onApplicationCreate(Application app) {
         if (started || app == null) return;
         started = true;

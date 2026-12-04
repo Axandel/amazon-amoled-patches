@@ -130,8 +130,10 @@ final class NativeDarkener {
      * and flings cost at most one pass every {@link #MIN_INTERVAL_MS}.
      */
     private static final class Session implements ViewTreeObserver.OnGlobalLayoutListener,
-            ViewTreeObserver.OnScrollChangedListener, Runnable {
+            ViewTreeObserver.OnScrollChangedListener, ViewTreeObserver.OnPreDrawListener, Runnable {
         private static final long MIN_INTERVAL_MS = 32;
+        /** Pace of the passes triggered by drawn frames alone (no layout, no scroll). */
+        private static final long REDRAW_INTERVAL_MS = 150;
 
         private final WeakReference<Window> window;
         private final WeakReference<View> decor;
@@ -149,6 +151,7 @@ final class NativeDarkener {
             ViewTreeObserver observer = view.getViewTreeObserver();
             observer.addOnGlobalLayoutListener(this);
             observer.addOnScrollChangedListener(this);
+            observer.addOnPreDrawListener(this);
         }
 
         void stop() {
@@ -159,6 +162,7 @@ final class NativeDarkener {
             if (observer.isAlive()) {
                 observer.removeOnGlobalLayoutListener(this);
                 observer.removeOnScrollChangedListener(this);
+                observer.removeOnPreDrawListener(this);
             }
         }
 
@@ -177,6 +181,17 @@ final class NativeDarkener {
         @Override
         public void onScrollChanged() {
             runThrottled();
+        }
+
+        /**
+         * React Native mounts new views and changes colors without any layout pass (its
+         * requestLayout does nothing), and a background color change does not trigger one
+         * either: frames that get drawn trigger a pass too, at a gentler pace.
+         */
+        @Override
+        public boolean onPreDraw() {
+            if (!scheduled && SystemClock.uptimeMillis() - lastRun >= REDRAW_INTERVAL_MS) schedule();
+            return true;
         }
 
         private void runThrottled() {
