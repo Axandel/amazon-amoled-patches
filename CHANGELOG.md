@@ -1,3 +1,9 @@
+## [1.2.2](https://github.com/Axandel/axandel-patches/compare/v1.2.1...v1.2.2) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* Amazon video cards keep their title readable ([dce7d31](https://github.com/Axandel/axandel-patches/commit/dce7d31359b63cd626dd7737fd51835554e9e2cb))
+
 ## [1.2.1](https://github.com/Axandel/axandel-patches/compare/v1.2.0...v1.2.1) (2026-12-04)
 
 ### 🐛 Bug Fixes
