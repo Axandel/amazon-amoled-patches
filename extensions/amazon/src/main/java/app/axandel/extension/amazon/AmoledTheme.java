@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.content.res.Resources;
+import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -24,6 +25,7 @@ public final class AmoledTheme {
     private static final String KEY_FORCED_NIGHT = "forced_app_night_mode";
 
     private static volatile boolean started;
+    private static volatile Context appContext;
 
     private AmoledTheme() {
     }
@@ -38,6 +40,38 @@ public final class AmoledTheme {
     /** Repaint the native (non-web) screens in pure black. */
     public static boolean configuredNativeScreens() {
         return true;
+    }
+
+    static boolean nativeDarkActive() {
+        return configuredNativeScreens() && isDarkActive(appContext);
+    }
+
+    /**
+     * Injected at the start of React Native's CSSBackgroundDrawable.setColor(int): every React
+     * Native background gets its dark color the moment it is set, including on taps and
+     * selections that change it without a new layout.
+     */
+    public static int reactBackgroundColor(int color) {
+        try {
+            if (Color.alpha(color) == 0 || !nativeDarkActive()) return color;
+            return Colors.darkSurface(color);
+        } catch (Throwable t) {
+            return color;
+        }
+    }
+
+    /**
+     * Injected at the start of CSSBackgroundDrawable.setBorderColor(int, float, float): the
+     * border color comes as its RGB part stored in a float (NaN when undefined).
+     */
+    public static float reactBorderRgb(float rgb) {
+        try {
+            if (Float.isNaN(rgb) || !nativeDarkActive()) return rgb;
+            int color = 0xFF000000 | ((int) rgb & 0xFFFFFF);
+            return (float) (Colors.darkSurface(color) & 0xFFFFFF);
+        } catch (Throwable t) {
+            return rgb;
+        }
     }
 
     /**
@@ -83,6 +117,7 @@ public final class AmoledTheme {
     public static void onApplicationCreate(Application app) {
         if (started || app == null) return;
         started = true;
+        appContext = app.getApplicationContext();
         try {
             applyAppNightMode(app);
         } catch (Throwable t) {

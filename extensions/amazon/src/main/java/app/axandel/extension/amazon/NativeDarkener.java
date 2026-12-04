@@ -9,6 +9,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorMatrixColorFilter;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -60,6 +61,11 @@ final class NativeDarkener {
 
     /** Drawables (per constant state) that ignore color filters, so cannot be darkened that way. */
     private static final Map<Object, Boolean> ignoresColorFilter = new WeakHashMap<>();
+
+    /** React Native SVG icons (react-native-svg): drawn by this view, not by image views. */
+    private static final String SVG_VIEW = "com.horcrux.svg.SvgView";
+    private static final Map<View, Boolean> svgLightened = new WeakHashMap<>();
+    private static final Map<View, String> svgAnalysis = new WeakHashMap<>();
 
     /** getColor()/setColor(int) pair per drawable class (React Native backgrounds), or empty. */
     private static final Map<Class<?>, Method[]> intColorMethods = new HashMap<>();
@@ -289,6 +295,8 @@ final class NativeDarkener {
             darkenText((TextView) view, background);
         } else if (view instanceof ImageView) {
             lightenIcon((ImageView) view, background, density);
+        } else if (view.getClass().getName().startsWith(SVG_VIEW)) {
+            lightenSvg(view, background, density);
         }
 
         if (view instanceof ViewGroup) {
@@ -649,6 +657,48 @@ final class NativeDarkener {
      * True for dark, mostly gray drawables with transparent areas: icons. Photos are opaque
      * and colorful, so they are never touched.
      */
+    /**
+     * Dark monochrome SVG icons (chevrons, arrows) sitting on a dark surface are lightened as a
+     * whole through the color filter of a hardware layer.
+     */
+    private static void lightenSvg(View view, int background, float density) {
+        int maxSize = (int) (72 * density);
+        int width = view.getWidth();
+        int height = view.getHeight();
+        boolean want = Colors.isDark(background) && width > 0 && height > 0
+                && width <= maxSize && height <= maxSize && isDarkMonochromeView(view);
+        boolean has = svgLightened.containsKey(view);
+        if (want && !has) {
+            Paint paint = new Paint();
+            paint.setColorFilter(LIGHTEN_ICON);
+            view.setLayerType(View.LAYER_TYPE_HARDWARE, paint);
+            svgLightened.put(view, Boolean.TRUE);
+        } else if (!want && has) {
+            view.setLayerType(View.LAYER_TYPE_NONE, null);
+            svgLightened.remove(view);
+        }
+    }
+
+    private static boolean isDarkMonochromeView(View view) {
+        String key = view.getWidth() + "x" + view.getHeight();
+        String cached = svgAnalysis.get(view);
+        if (cached != null && cached.startsWith(key + ":")) return cached.endsWith(":1");
+        boolean result = false;
+        try {
+            final int size = 24;
+            Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            canvas.scale(size / (float) view.getWidth(), size / (float) view.getHeight());
+            view.draw(canvas);
+            result = isDarkMonochrome(bitmap);
+            bitmap.recycle();
+        } catch (Throwable ignored) {
+            result = false;
+        }
+        svgAnalysis.put(view, key + (result ? ":1" : ":0"));
+        return result;
+    }
+
     private static boolean isDarkMonochromeIcon(Drawable drawable) {
         Drawable.ConstantState state = drawable.getConstantState();
         Object key = state != null ? state : drawable;
@@ -664,10 +714,23 @@ final class NativeDarkener {
             drawable.setBounds(0, 0, size, size);
             drawable.draw(canvas);
             drawable.setBounds(old);
-
-            int[] pixels = new int[size * size];
-            bitmap.getPixels(pixels, 0, size, 0, 0, size, size);
+            result = isDarkMonochrome(bitmap);
             bitmap.recycle();
+        } catch (Throwable ignored) {
+            result = false;
+        }
+        darkIconCache.put(key, result);
+        return result;
+    }
+
+    /** Mostly transparent, dark and gray: an icon meant for a light background. */
+    private static boolean isDarkMonochrome(Bitmap bitmap) {
+        boolean result = false;
+        try {
+            int width = bitmap.getWidth();
+            int height = bitmap.getHeight();
+            int[] pixels = new int[width * height];
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
 
             double weight = 0;
             double lum = 0;
@@ -692,7 +755,6 @@ final class NativeDarkener {
         } catch (Throwable ignored) {
             result = false;
         }
-        darkIconCache.put(key, result);
         return result;
     }
 

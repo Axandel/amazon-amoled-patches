@@ -48,6 +48,9 @@
     var BG = 'data-amoled-bg';
     var TALL = 'data-amoled-tall';
     var SPLIT = 'data-amoled-split';
+    // Set when the inversions really applied above a photo do not add up (shadow trees, the
+    // page's own filters...): "inv" adds one, "none" removes this element's own.
+    var FIX = 'data-amoled-fix';
     var SVG_NS = 'http://www.w3.org/2000/svg';
 
     // For every pixel, out = x - min(r,g,b) + (1 - max(r,g,b)). White becomes pure black,
@@ -123,6 +126,12 @@
     var MEDIA_TAGS = { IMG: 1, PICTURE: 1, VIDEO: 1, CANVAS: 1, EMBED: 1, OBJECT: 1, SVG: 1,
       svg: 1, IFRAME: 1 };
 
+    // Repeated so these rules outrank every other rule of this sheet.
+    function fixSelector(value) {
+      var one = '[' + FIX + '="' + value + '"]';
+      return one + one + one + one;
+    }
+
     function prefix(list) {
       return list.map(function (s) { return 'html[' + ATTR + '] ' + s; }).join(',');
     }
@@ -155,6 +164,8 @@
           'background-image:none!important}',
         // Media and buttons sitting directly in a split block are not inverted at all.
         tall + '[' + SPLIT + ']>:is(' + containers + '){filter:none!important}',
+        'html[' + ATTR + '] ' + fixSelector('inv') + '{filter:' + INV + '!important}',
+        'html[' + ATTR + '] ' + fixSelector('none') + '{filter:none!important}',
         'html[' + ATTR + '] ::selection{background:#ffd814!important;color:#000!important}',
         // Pages that are already dark get a pure black background instead of the inversion.
         'html[' + NATIVE + '],html[' + NATIVE + '] body{background-color:#000!important}'
@@ -166,7 +177,9 @@
       return [
         MEDIA.join(',') + '{filter:' + INV + '!important;mix-blend-mode:normal!important}',
         KEEP.join(',') + '{filter:' + INV + '!important}',
-        ':is(' + containers + ') :is(' + INNER.join(',') + '){filter:none!important}'
+        ':is(' + containers + ') :is(' + INNER.join(',') + '){filter:none!important}',
+        fixSelector('inv') + '{filter:' + INV + '!important}',
+        fixSelector('none') + '{filter:none!important}'
       ].join('\n');
     }
 
@@ -183,6 +196,10 @@
     var queueHead = 0;
     var blocksTimer = 0;
     var blocksRun = 0;
+    var KEEP_SELECTOR = KEEP.join(',');
+    // Cached "does this element invert what it draws", valid until an attribute of ours changes.
+    var inversionCache = w.WeakMap ? new WeakMap() : null;
+    var inversionGeneration = 0;
 
     function now() {
       return w.performance && w.performance.now ? w.performance.now() : Date.now();
@@ -333,10 +350,64 @@
 
     function setFlag(el, attr, on) {
       if (on) {
-        if (!el.hasAttribute(attr)) el.setAttribute(attr, '');
+        if (!el.hasAttribute(attr)) { el.setAttribute(attr, ''); inversionGeneration++; return true; }
       } else if (el.hasAttribute(attr)) {
         el.removeAttribute(attr);
+        inversionGeneration++;
+        return true;
       }
+      return false;
+    }
+
+    // Whether the element inverts what it draws: one of our filters, or the page's own invert().
+    function invertsSelf(el) {
+      if (inversionCache) {
+        var hit = inversionCache.get(el);
+        if (hit && hit.g === inversionGeneration) return hit.v;
+      }
+      var v = false;
+      var f = getComputedStyle(el).filter;
+      if (f && f !== 'none') {
+        if (f.indexOf(FILTER_ID) >= 0) {
+          v = true;
+        } else {
+          var m = /invert\(\s*([\d.]+)(%?)\s*\)/.exec(f);
+          if (m) v = parseFloat(m[1]) / (m[2] ? 100 : 1) >= 0.5;
+        }
+      }
+      if (inversionCache) inversionCache.set(el, { g: inversionGeneration, v: v });
+      return v;
+    }
+
+    // Parent in the rendered (flat) tree: through slots and out of shadow roots.
+    function renderedParent(n) {
+      if (n.assignedSlot) return n.assignedSlot;
+      if (n.parentElement) return n.parentElement;
+      var p = n.parentNode;
+      return p && p.host ? p.host : null;
+    }
+
+    // Photos, banners and kept buttons must end up with an even number of inversions (shown as
+    // served). The CSS gets this right in ordinary pages; this checks what is really applied,
+    // so nesting the CSS cannot see (shadow trees, the page's own filters) is corrected too.
+    function fixParity(el) {
+      var root = d.documentElement;
+      if (!root || !root.hasAttribute(ATTR)) {
+        if (el.hasAttribute(FIX)) { el.removeAttribute(FIX); inversionGeneration++; }
+        return;
+      }
+      var self = invertsSelf(el);
+      var count = self ? 1 : 0;
+      for (var n = renderedParent(el); n && n.nodeType === 1; n = renderedParent(n)) {
+        if (invertsSelf(n)) count++;
+      }
+      if (count % 2 === 0) return;
+      var current = el.getAttribute(FIX);
+      if (current !== null) el.removeAttribute(FIX);
+      else el.setAttribute(FIX, self ? 'none' : 'inv');
+      inversionGeneration++;
+      // What is inside counts this element too: check it again.
+      if (el.firstElementChild) enqueue(el, true);
     }
 
     // Small images and SVGs are icons: they stay inverted, so dark icons become light.
@@ -364,6 +435,8 @@
       img.__amoledSrc = src;
       setFlag(img, SEEN, true);
       setFlag(img, ICON, icon);
+      if (!icon) fixParity(img);
+      else if (img.hasAttribute(FIX)) { img.removeAttribute(FIX); inversionGeneration++; }
     }
 
     // Banners and photos drawn as CSS background images, from a stylesheet class rather
@@ -384,7 +457,8 @@
       var text = (el.textContent || '').replace(/\s+/g, '');
       var picture = Math.max(width, height) > 40 && height <= 900 &&
         el.getElementsByTagName('*').length <= 40 && text.length <= 60;
-      setFlag(el, BG, picture);
+      if (setFlag(el, BG, picture) && el.firstElementChild) enqueue(el, true);
+      if (picture) fixParity(el);
     }
 
     function syncShadowSheet() {
@@ -441,7 +515,17 @@
         classifyImage(el);
         return;
       }
-      if (el === d.documentElement || el === d.body || el.namespaceURI === SVG_NS) return;
+      if (el === d.documentElement || el === d.body) return;
+      if (el.namespaceURI === SVG_NS) {
+        if (el.localName === 'image') fixParity(el);
+        return;
+      }
+      var tag = el.tagName;
+      if (tag === 'PICTURE' || tag === 'VIDEO' || tag === 'CANVAS' || tag === 'EMBED' ||
+          tag === 'OBJECT' || (el.matches && el.matches(KEEP_SELECTOR))) {
+        fixParity(el);
+        return;
+      }
       classifyBackground(el);
     }
 

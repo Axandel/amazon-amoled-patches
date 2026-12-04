@@ -19,6 +19,7 @@ internal const val WEB_VIEW = "Landroid/webkit/WebView;"
 internal const val WEB_VIEW_CLIENT = "Landroid/webkit/WebViewClient;"
 internal const val APPLICATION = "Landroid/app/Application;"
 private const val APP_COMPAT_DELEGATE = "Landroidx/appcompat/app/AppCompatDelegate;"
+private const val REACT_BACKGROUND = "Lcom/facebook/react/uimanager/drawable/CSSBackgroundDrawable;"
 
 internal val log: Logger = Logger.getLogger("AmazonAmoled")
 
@@ -237,8 +238,45 @@ val amoledThemePatch = patch(
 
         // endregion
 
+        // region React Native backgrounds and borders.
+
+        // React Native backgrounds ignore color filters and change color on taps and selections
+        // without a new layout: their color is translated the moment it is set.
+        var hookedReactColors = 0
+        if (nativeScreens != false) {
+            mutableClassDefByOrNull(REACT_BACKGROUND)?.let { drawable ->
+                drawable.findMethod("setColor", listOf("I"))?.takeIf { it.implementation != null }?.let {
+                    it.addInstructions(
+                        0,
+                        """
+                            invoke-static/range { p1 .. p1 }, $EXTENSION_CLASS->reactBackgroundColor(I)I
+                            move-result p1
+                        """,
+                    )
+                    hookedReactColors++
+                }
+                drawable.findMethod("setBorderColor", listOf("I", "F", "F"))
+                    ?.takeIf { it.implementation != null }?.let {
+                        it.addInstructions(
+                            0,
+                            """
+                                invoke-static/range { p2 .. p2 }, $EXTENSION_CLASS->reactBorderRgb(F)F
+                                move-result p2
+                            """,
+                        )
+                        hookedReactColors++
+                    }
+            }
+            if (hookedReactColors < 2) {
+                log.warning("React Native background drawable not fully found: $hookedReactColors of 2 hooks.")
+            }
+        }
+
+        // endregion
+
         log.info(
-            "AMOLED dark theme: night mode hook ${if (hookedNightMode) "installed" else "missing"}, " +
+            "AMOLED dark theme: React Native color hooks $hookedReactColors/2, " +
+                "night mode hook ${if (hookedNightMode) "installed" else "missing"}, " +
                 "$hookedCallbacks WebViewClient callback(s) in ${clientTypes.size} " +
                 "class(es), $hookedWebViews WebView class(es), application class ${applicationClass?.type}.",
         )

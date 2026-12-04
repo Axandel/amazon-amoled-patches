@@ -26,6 +26,7 @@ final class WebAssets {
         "    var BG = 'data-amoled-bg';\n" +
         "    var TALL = 'data-amoled-tall';\n" +
         "    var SPLIT = 'data-amoled-split';\n" +
+        "    var FIX = 'data-amoled-fix';\n" +
         "    var SVG_NS = 'http://www.w3.org/2000/svg';\n" +
         "    var INV = 'url(#' + FILTER_ID + ')';\n" +
         "    var ROOT_INV = 'url(#' + ROOT_FILTER_ID + ')';\n" +
@@ -80,6 +81,10 @@ final class WebAssets {
         "    ].concat(KEEP);\n" +
         "    var MEDIA_TAGS = { IMG: 1, PICTURE: 1, VIDEO: 1, CANVAS: 1, EMBED: 1, OBJECT: 1, SVG: 1,\n" +
         "      svg: 1, IFRAME: 1 };\n" +
+        "    function fixSelector(value) {\n" +
+        "      var one = '[' + FIX + '=\"' + value + '\"]';\n" +
+        "      return one + one + one + one;\n" +
+        "    }\n" +
         "    function prefix(list) {\n" +
         "      return list.map(function (s) { return 'html[' + ATTR + '] ' + s; }).join(',');\n" +
         "    }\n" +
@@ -98,6 +103,8 @@ final class WebAssets {
         "        tall + '[' + SPLIT + ']{filter:none!important;background-color:transparent!important;' +\n" +
         "          'background-image:none!important}',\n" +
         "        tall + '[' + SPLIT + ']>:is(' + containers + '){filter:none!important}',\n" +
+        "        'html[' + ATTR + '] ' + fixSelector('inv') + '{filter:' + INV + '!important}',\n" +
+        "        'html[' + ATTR + '] ' + fixSelector('none') + '{filter:none!important}',\n" +
         "        'html[' + ATTR + '] ::selection{background:#ffd814!important;color:#000!important}',\n" +
         "        'html[' + NATIVE + '],html[' + NATIVE + '] body{background-color:#000!important}'\n" +
         "      ].join('\\n');\n" +
@@ -107,7 +114,9 @@ final class WebAssets {
         "      return [\n" +
         "        MEDIA.join(',') + '{filter:' + INV + '!important;mix-blend-mode:normal!important}',\n" +
         "        KEEP.join(',') + '{filter:' + INV + '!important}',\n" +
-        "        ':is(' + containers + ') :is(' + INNER.join(',') + '){filter:none!important}'\n" +
+        "        ':is(' + containers + ') :is(' + INNER.join(',') + '){filter:none!important}',\n" +
+        "        fixSelector('inv') + '{filter:' + INV + '!important}',\n" +
+        "        fixSelector('none') + '{filter:none!important}'\n" +
         "      ].join('\\n');\n" +
         "    }\n" +
         "    var state = { active: false };\n" +
@@ -123,6 +132,9 @@ final class WebAssets {
         "    var queueHead = 0;\n" +
         "    var blocksTimer = 0;\n" +
         "    var blocksRun = 0;\n" +
+        "    var KEEP_SELECTOR = KEEP.join(',');\n" +
+        "    var inversionCache = w.WeakMap ? new WeakMap() : null;\n" +
+        "    var inversionGeneration = 0;\n" +
         "    function now() {\n" +
         "      return w.performance && w.performance.now ? w.performance.now() : Date.now();\n" +
         "    }\n" +
@@ -257,10 +269,55 @@ final class WebAssets {
         "    }\n" +
         "    function setFlag(el, attr, on) {\n" +
         "      if (on) {\n" +
-        "        if (!el.hasAttribute(attr)) el.setAttribute(attr, '');\n" +
+        "        if (!el.hasAttribute(attr)) { el.setAttribute(attr, ''); inversionGeneration++; return true; }\n" +
         "      } else if (el.hasAttribute(attr)) {\n" +
         "        el.removeAttribute(attr);\n" +
+        "        inversionGeneration++;\n" +
+        "        return true;\n" +
         "      }\n" +
+        "      return false;\n" +
+        "    }\n" +
+        "    function invertsSelf(el) {\n" +
+        "      if (inversionCache) {\n" +
+        "        var hit = inversionCache.get(el);\n" +
+        "        if (hit && hit.g === inversionGeneration) return hit.v;\n" +
+        "      }\n" +
+        "      var v = false;\n" +
+        "      var f = getComputedStyle(el).filter;\n" +
+        "      if (f && f !== 'none') {\n" +
+        "        if (f.indexOf(FILTER_ID) >= 0) {\n" +
+        "          v = true;\n" +
+        "        } else {\n" +
+        "          var m = /invert\\(\\s*([\\d.]+)(%?)\\s*\\)/.exec(f);\n" +
+        "          if (m) v = parseFloat(m[1]) / (m[2] ? 100 : 1) >= 0.5;\n" +
+        "        }\n" +
+        "      }\n" +
+        "      if (inversionCache) inversionCache.set(el, { g: inversionGeneration, v: v });\n" +
+        "      return v;\n" +
+        "    }\n" +
+        "    function renderedParent(n) {\n" +
+        "      if (n.assignedSlot) return n.assignedSlot;\n" +
+        "      if (n.parentElement) return n.parentElement;\n" +
+        "      var p = n.parentNode;\n" +
+        "      return p && p.host ? p.host : null;\n" +
+        "    }\n" +
+        "    function fixParity(el) {\n" +
+        "      var root = d.documentElement;\n" +
+        "      if (!root || !root.hasAttribute(ATTR)) {\n" +
+        "        if (el.hasAttribute(FIX)) { el.removeAttribute(FIX); inversionGeneration++; }\n" +
+        "        return;\n" +
+        "      }\n" +
+        "      var self = invertsSelf(el);\n" +
+        "      var count = self ? 1 : 0;\n" +
+        "      for (var n = renderedParent(el); n && n.nodeType === 1; n = renderedParent(n)) {\n" +
+        "        if (invertsSelf(n)) count++;\n" +
+        "      }\n" +
+        "      if (count % 2 === 0) return;\n" +
+        "      var current = el.getAttribute(FIX);\n" +
+        "      if (current !== null) el.removeAttribute(FIX);\n" +
+        "      else el.setAttribute(FIX, self ? 'none' : 'inv');\n" +
+        "      inversionGeneration++;\n" +
+        "      if (el.firstElementChild) enqueue(el, true);\n" +
         "    }\n" +
         "    function classifyImage(img) {\n" +
         "      var src = img.currentSrc || img.src || '';\n" +
@@ -282,6 +339,8 @@ final class WebAssets {
         "      img.__amoledSrc = src;\n" +
         "      setFlag(img, SEEN, true);\n" +
         "      setFlag(img, ICON, icon);\n" +
+        "      if (!icon) fixParity(img);\n" +
+        "      else if (img.hasAttribute(FIX)) { img.removeAttribute(FIX); inversionGeneration++; }\n" +
         "    }\n" +
         "    function classifyBackground(el) {\n" +
         "      var bi = getComputedStyle(el).backgroundImage;\n" +
@@ -298,7 +357,8 @@ final class WebAssets {
         "      var text = (el.textContent || '').replace(/\\s+/g, '');\n" +
         "      var picture = Math.max(width, height) > 40 && height <= 900 &&\n" +
         "        el.getElementsByTagName('*').length <= 40 && text.length <= 60;\n" +
-        "      setFlag(el, BG, picture);\n" +
+        "      if (setFlag(el, BG, picture) && el.firstElementChild) enqueue(el, true);\n" +
+        "      if (picture) fixParity(el);\n" +
         "    }\n" +
         "    function syncShadowSheet() {\n" +
         "      if (!shadowSheet) return;\n" +
@@ -349,7 +409,17 @@ final class WebAssets {
         "        classifyImage(el);\n" +
         "        return;\n" +
         "      }\n" +
-        "      if (el === d.documentElement || el === d.body || el.namespaceURI === SVG_NS) return;\n" +
+        "      if (el === d.documentElement || el === d.body) return;\n" +
+        "      if (el.namespaceURI === SVG_NS) {\n" +
+        "        if (el.localName === 'image') fixParity(el);\n" +
+        "        return;\n" +
+        "      }\n" +
+        "      var tag = el.tagName;\n" +
+        "      if (tag === 'PICTURE' || tag === 'VIDEO' || tag === 'CANVAS' || tag === 'EMBED' ||\n" +
+        "          tag === 'OBJECT' || (el.matches && el.matches(KEEP_SELECTOR))) {\n" +
+        "        fixParity(el);\n" +
+        "        return;\n" +
+        "      }\n" +
         "      classifyBackground(el);\n" +
         "    }\n" +
         "    function enqueue(node, deep) {\n" +
