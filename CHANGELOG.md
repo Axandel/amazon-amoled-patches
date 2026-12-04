@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/Axandel/axandel-patches/compare/v1.2.0...v1.2.1) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* Amazon home cards, menu gradient background and icon tints ([08daa0b](https://github.com/Axandel/axandel-patches/commit/08daa0b619a86d8cb9c5e99970dd9f928affe290))
+
 ## [1.2.0](https://github.com/Axandel/axandel-patches/compare/v1.1.8...v1.2.0) (2026-12-04)
 
 ### ✨ New Features
