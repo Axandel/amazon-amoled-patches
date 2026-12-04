@@ -1,3 +1,9 @@
+## [1.1.6](https://github.com/Axandel/axandel-patches/compare/v1.1.5...v1.1.6) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* Amazon menu and account screens (React Native) turn dark ([08b4494](https://github.com/Axandel/axandel-patches/commit/08b4494c3600f37d058e3f8df7e0c827f744532c))
+
 ## [1.1.5](https://github.com/Axandel/axandel-patches/compare/v1.1.4...v1.1.5) (2026-12-03)
 
 ### 🐛 Bug Fixes
