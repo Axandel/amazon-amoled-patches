@@ -42,6 +42,11 @@ public final class AmoledTheme {
         return true;
     }
 
+    /** Diagnostic mode (patch option, off by default). */
+    public static boolean configuredDiagnostics() {
+        return false;
+    }
+
     static boolean nativeDarkActive() {
         return configuredNativeScreens() && isDarkActive(appContext);
     }
@@ -127,6 +132,7 @@ public final class AmoledTheme {
         if (started || app == null) return;
         started = true;
         appContext = app.getApplicationContext();
+        if (configuredDiagnostics()) Diagnostics.start();
         try {
             applyAppNightMode(app);
         } catch (Throwable t) {

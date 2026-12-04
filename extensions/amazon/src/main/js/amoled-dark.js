@@ -827,7 +827,8 @@
       Proto.attachShadow = patched;
     }
 
-    w.__amoledDark = { on: on, off: off };
+    // firstReadyState: 'loading' when injected at document start, later otherwise (diagnostics).
+    w.__amoledDark = { on: on, off: off, firstReadyState: d.readyState };
     on();
   } catch (e) {
     // Never break the page.

@@ -217,6 +217,7 @@ final class NativeDarkener {
                 styleWindow(w, view);
                 forceDarkActive = forceDarkApplies(w);
                 walk(view, Color.BLACK, view.getResources().getDisplayMetrics().density);
+                if (AmoledTheme.configuredDiagnostics()) Diagnostics.maybeDumpNative(w, view);
             } catch (Throwable t) {
                 Log.e(AmoledTheme.TAG, "Native darkening failed", t);
             }
@@ -265,7 +266,7 @@ final class NativeDarkener {
     }
 
     /** The same conditions Android checks before darkening a window. */
-    private static boolean forceDarkApplies(Window window) {
+    static boolean forceDarkApplies(Window window) {
         if (Build.VERSION.SDK_INT < 29) return false;
         try {
             Context context = window.getContext();

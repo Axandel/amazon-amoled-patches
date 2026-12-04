@@ -77,6 +77,15 @@ val amoledThemePatch = patch(
             "bottom bar, settings) in pure black.",
     )
 
+    val diagnostics by booleanOption(
+        key = "diagnostics",
+        default = false,
+        title = "Diagnostic mode",
+        description = "For troubleshooting only. Logs how each screen is built (logcat tag " +
+            "AmazonAmoledDiag) and lets the app's web pages be inspected from a computer " +
+            "(chrome://inspect).",
+    )
+
     execute {
         // region Options, written into the extension.
 
@@ -86,6 +95,7 @@ val amoledThemePatch = patch(
 
         extensionMethod("configuredMode").returnEarly(if (mode == "follow_system") "follow_system" else "on")
         extensionMethod("configuredNativeScreens").returnEarly(nativeScreens != false)
+        extensionMethod("configuredDiagnostics").returnEarly(diagnostics == true)
 
         // endregion
 

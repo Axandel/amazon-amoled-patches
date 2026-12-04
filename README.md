@@ -34,6 +34,7 @@ Ajoute l'URL de ce dépôt comme source dans Morphe Manager : `https://github.co
 |---|---|---|
 | **When to use the dark theme** | `Always on` (toujours sombre, même si le téléphone est en mode clair) · `Follow the system theme` (suit le thème d'Android) | Always on |
 | **Black native screens** | Repeint aussi en noir les écrans qui ne sont pas des pages web (menus, barres, réglages) | Activé |
+| **Diagnostic mode** | Pour le dépannage seulement : écrit dans le journal Android (tag `AmazonAmoledDiag`) comment chaque écran est construit, et permet d'inspecter les pages web de l'app depuis un ordinateur (`chrome://inspect`) | Désactivé |
 
 > ⚠️ N'active pas en même temps le patch **Dark mode** d'une autre source (celui de Doom, par exemple) : les deux se marcheraient dessus.
 

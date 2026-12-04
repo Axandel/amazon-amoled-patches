@@ -681,7 +681,7 @@ final class WebAssets {
         "      patched.__amoledDark = true;\n" +
         "      Proto.attachShadow = patched;\n" +
         "    }\n" +
-        "    w.__amoledDark = { on: on, off: off };\n" +
+        "    w.__amoledDark = { on: on, off: off, firstReadyState: d.readyState };\n" +
         "    on();\n" +
         "  } catch (e) {\n" +
         "  }\n" +
