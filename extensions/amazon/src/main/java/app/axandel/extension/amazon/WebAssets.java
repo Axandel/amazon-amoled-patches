@@ -508,6 +508,23 @@ final class WebAssets {
         "    function shadowRootOf(el) {\n" +
         "      return el.shadowRoot || (hostRoots && hostRoots.get(el)) || null;\n" +
         "    }\n" +
+        "    function keepVideoCard(video) {\n" +
+        "      var vr = video.getBoundingClientRect();\n" +
+        "      if (vr.width < 120 || vr.height < 120) return;\n" +
+        "      var card = null;\n" +
+        "      for (var n = video.parentElement, depth = 0; n && n !== d.body && depth < 12; n = n.parentElement, depth++) {\n" +
+        "        var r = n.getBoundingClientRect();\n" +
+        "        if (r.width * r.height > vr.width * vr.height * 1.3) break;\n" +
+        "        if (Math.abs(r.width - vr.width) <= 8 && Math.abs(r.height - vr.height) <= 8) card = n;\n" +
+        "      }\n" +
+        "      if (!card) return;\n" +
+        "      var text = (card.textContent || '').replace(/\\s+/g, '');\n" +
+        "      if (!text || text.length > 160 || card.getElementsByTagName('*').length > 80) return;\n" +
+        "      if (setFlag(card, KEEP_ATTR, true)) {\n" +
+        "        fixParity(card);\n" +
+        "        enqueue(card, true);\n" +
+        "      }\n" +
+        "    }\n" +
         "    function checkElement(el) {\n" +
         "      if (!el.isConnected) return;\n" +
         "      var sr = shadowRootOf(el);\n" +
@@ -526,6 +543,7 @@ final class WebAssets {
         "        if (setFlag(el, KEEP_ATTR, !big) && el.firstElementChild) enqueue(el, true);\n" +
         "      }\n" +
         "      var tag = el.tagName;\n" +
+        "      if (tag === 'VIDEO') keepVideoCard(el);\n" +
         "      if (tag === 'IFRAME' || tag === 'FRAME') {\n" +
         "        if (el.hasAttribute(FRAME_DARK)) fixParity(el);\n" +
         "        if (el.__amoledFrame) sendFrameState(el);\n" +

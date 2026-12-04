@@ -645,6 +645,29 @@
       return el.shadowRoot || (hostRoots && hostRoots.get(el)) || null;
     }
 
+    // A card whose background is a video, with its title written over it (Amazon's video
+    // cards): the title is meant to be read on the video, so the whole card keeps its look,
+    // like a banner. The card is the highest ancestor that covers the same box as the video.
+    function keepVideoCard(video) {
+      var vr = video.getBoundingClientRect();
+      if (vr.width < 120 || vr.height < 120) return;
+      var card = null;
+      // Wrappers of another size (an empty box around an absolutely placed video) are passed
+      // over; the walk stops at the first clearly larger block.
+      for (var n = video.parentElement, depth = 0; n && n !== d.body && depth < 12; n = n.parentElement, depth++) {
+        var r = n.getBoundingClientRect();
+        if (r.width * r.height > vr.width * vr.height * 1.3) break;
+        if (Math.abs(r.width - vr.width) <= 8 && Math.abs(r.height - vr.height) <= 8) card = n;
+      }
+      if (!card) return;
+      var text = (card.textContent || '').replace(/\s+/g, '');
+      if (!text || text.length > 160 || card.getElementsByTagName('*').length > 80) return;
+      if (setFlag(card, KEEP_ATTR, true)) {
+        fixParity(card);
+        enqueue(card, true);
+      }
+    }
+
     function checkElement(el) {
       if (!el.isConnected) return;
       var sr = shadowRootOf(el);
@@ -663,6 +686,7 @@
         if (setFlag(el, KEEP_ATTR, !big) && el.firstElementChild) enqueue(el, true);
       }
       var tag = el.tagName;
+      if (tag === 'VIDEO') keepVideoCard(el);
       if (tag === 'IFRAME' || tag === 'FRAME') {
         if (el.hasAttribute(FRAME_DARK)) fixParity(el);
         if (el.__amoledFrame) sendFrameState(el);
