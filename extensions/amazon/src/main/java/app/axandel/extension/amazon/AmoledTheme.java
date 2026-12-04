@@ -40,6 +40,21 @@ public final class AmoledTheme {
         return true;
     }
 
+    /**
+     * Injected at the start of AppCompatDelegate.setDefaultNightMode(int). At startup Amazon
+     * forces AppCompat's light mode (unless its own dark mode experiment is on), which would
+     * cancel the app night mode: no Android darkening, React Native screens told the theme is
+     * light. While the theme is active, the requested mode is replaced.
+     */
+    public static int overrideNightMode(int requested) {
+        try {
+            if (!configuredNativeScreens()) return requested;
+            return alwaysOn() ? 2 /* MODE_NIGHT_YES */ : -1 /* MODE_NIGHT_FOLLOW_SYSTEM */;
+        } catch (Throwable t) {
+            return requested;
+        }
+    }
+
     // endregion
 
     static boolean alwaysOn() {

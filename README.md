@@ -68,11 +68,14 @@ Seuls les **fonds** passent au noir. Le texte et les icônes sombres sont éclai
 **Écrans natifs**
 
 - Sur Android 12 et plus, l'app (et elle seule) est passée en **mode nuit** avec `UiModeManager.setApplicationNightMode`. Sur Android 10 et 11, chaque activité est marquée en mode nuit.
-- `android:forceDarkAllowed` est activé dans les thèmes, ce qui permet à Android d'assombrir ce que le patch ne repeint pas lui-même (vues dessinées à la main, écrans Jetpack Compose).
+- Au démarrage, Amazon force le mode clair d'AppCompat (`AppCompatDelegate.setDefaultNightMode`, appelé par `NightModeInitTask` et par son propre mode sombre expérimental quand il est désactivé). Le patch intercepte cet appel et demande le mode nuit à la place (ou « suivre le système » dans ce mode-là).
+- `android:forceDarkAllowed` est activé dans les thèmes, ce qui permet à Android d'assombrir ce que le patch ne repeint pas lui-même (vues dessinées à la main, écrans Jetpack Compose). Le patch ne compte pas dessus : tout ce qu'il sait repeindre, il le repeint lui-même.
+- Les écrans **React Native** d'Amazon (menu, onglet « Moi », bien d'autres) ont des fonds qui ignorent les filtres de couleur : leur couleur est changée directement (`getColor`/`setColor`). Leurs couleurs de texte sont posées *dans* le texte (des *spans*) : elles sont éclaircies aussi.
 - Après chaque mise en page et chaque défilement, avant l'affichage de l'image suivante, l'arbre des vues est parcouru :
   - les fonds clairs deviennent noirs (le jaune et l'orange des boutons Amazon sont conservés) ;
   - le texte sombre posé sur un fond sombre devient clair, en gardant les différences d'état (onglet sélectionné, case cochée…) ;
-  - les icônes sombres et monochromes deviennent claires, les photos ne sont jamais touchées (et sont soustraites au *Force Dark* pour ne pas passer en négatif) ;
+  - les icônes sombres et monochromes deviennent claires, les photos ne sont jamais touchées : aucune image n'est confiée au *Force Dark*, qui les passerait en négatif ;
+  - les surfaces colorées conservées (boutons jaunes) et les fonds-images (bannières) sont soustraits au *Force Dark*, pour ne pas virer au brun ou au négatif ;
   - la barre d'état et la barre de navigation passent au noir avec des icônes claires.
 
 **Accroches dans l'app** (génériques, sans dépendre des noms internes d'une version précise d'Amazon)

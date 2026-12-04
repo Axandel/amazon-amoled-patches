@@ -18,6 +18,7 @@ private const val EXTENSION_CLASS = "Lapp/axandel/extension/amazon/AmoledTheme;"
 internal const val WEB_VIEW = "Landroid/webkit/WebView;"
 internal const val WEB_VIEW_CLIENT = "Landroid/webkit/WebViewClient;"
 internal const val APPLICATION = "Landroid/app/Application;"
+private const val APP_COMPAT_DELEGATE = "Landroidx/appcompat/app/AppCompatDelegate;"
 
 internal val log: Logger = Logger.getLogger("AmazonAmoled")
 
@@ -209,8 +210,36 @@ val amoledThemePatch = patch(
 
         // endregion
 
+        // region AppCompat night mode: Amazon forces light mode at startup.
+
+        // NightModeInitTask (and Amazon's own dark mode experiment when it is off) calls
+        // AppCompatDelegate.setDefaultNightMode(MODE_NIGHT_NO), which cancels the app night
+        // mode: Android's darkening never applies and React Native screens get a light theme.
+        var hookedNightMode = false
+        if (nativeScreens != false) {
+            val setNightMode = mutableClassDefByOrNull(APP_COMPAT_DELEGATE)
+                ?.findMethod("setDefaultNightMode", listOf("I"))
+            if (setNightMode != null && setNightMode.implementation != null && setNightMode.isStatic) {
+                setNightMode.addInstructions(
+                    0,
+                    """
+                        invoke-static/range { p0 .. p0 }, $EXTENSION_CLASS->overrideNightMode(I)I
+                        move-result p0
+                    """,
+                )
+                hookedNightMode = true
+            } else {
+                log.warning(
+                    "AppCompatDelegate.setDefaultNightMode not found: native screens may stay light.",
+                )
+            }
+        }
+
+        // endregion
+
         log.info(
-            "AMOLED dark theme: $hookedCallbacks WebViewClient callback(s) in ${clientTypes.size} " +
+            "AMOLED dark theme: night mode hook ${if (hookedNightMode) "installed" else "missing"}, " +
+                "$hookedCallbacks WebViewClient callback(s) in ${clientTypes.size} " +
                 "class(es), $hookedWebViews WebView class(es), application class ${applicationClass?.type}.",
         )
     }
