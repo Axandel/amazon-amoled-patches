@@ -1,3 +1,9 @@
+## [1.1.8](https://github.com/Axandel/axandel-patches/compare/v1.1.7...v1.1.8) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* Amazon embedded pages, early script registration, native passes on draw ([f93e916](https://github.com/Axandel/axandel-patches/commit/f93e9166e80ee8f7b6d8da1e60d1e1ec6139fe54))
+
 ## [1.1.7](https://github.com/Axandel/axandel-patches/compare/v1.1.6...v1.1.7) (2026-12-04)
 
 ### 🐛 Bug Fixes
