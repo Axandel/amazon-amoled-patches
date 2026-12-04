@@ -1,3 +1,9 @@
+## [1.1.7](https://github.com/Axandel/axandel-patches/compare/v1.1.6...v1.1.7) (2026-12-04)
+
+### 🐛 Bug Fixes
+
+* Amazon React Native colors set at the source, web photo parity check ([08d43f3](https://github.com/Axandel/axandel-patches/commit/08d43f3a2a628a65fb3dc6f0b81db1e03485fb5e))
+
 ## [1.1.6](https://github.com/Axandel/axandel-patches/compare/v1.1.5...v1.1.6) (2026-12-04)
 
 ### 🐛 Bug Fixes

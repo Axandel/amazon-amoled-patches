@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-04T03:17:27",
-  "description": "## [1.1.6](https://github.com/Axandel/axandel-patches/compare/v1.1.5...v1.1.6) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* Amazon menu and account screens (React Native) turn dark ([08b4494](https://github.com/Axandel/axandel-patches/commit/08b4494c3600f37d058e3f8df7e0c827f744532c))",
-  "download_url": "https://github.com/Axandel/axandel-patches/releases/download/v1.1.6/patches-1.1.6.mpp",
+  "created_at": "2026-12-04T04:48:19",
+  "description": "## [1.1.7](https://github.com/Axandel/axandel-patches/compare/v1.1.6...v1.1.7) (2026-12-04)\n\n### 🐛 Bug Fixes\n\n* Amazon React Native colors set at the source, web photo parity check ([08d43f3](https://github.com/Axandel/axandel-patches/commit/08d43f3a2a628a65fb3dc6f0b81db1e03485fb5e))",
+  "download_url": "https://github.com/Axandel/axandel-patches/releases/download/v1.1.7/patches-1.1.7.mpp",
   "signature_download_url": "",
-  "version": "1.1.6"
+  "version": "1.1.7"
 }
